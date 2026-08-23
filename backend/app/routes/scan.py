@@ -19,7 +19,7 @@ def start_scan(
     current_user: User = Depends(get_current_user)
 ):
     admin_required(current_user)
-    validate_target(target)
+    resolved_target = validate_target(target)
     check_rate_limit(current_user.username)
     scan_log = ScanLog(
         target=target,
@@ -33,7 +33,7 @@ def start_scan(
     background_tasks.add_task(
         scan_target,
         scan_log.id,
-        target,
+        resolved_target,
     )
 
     return {

@@ -61,7 +61,7 @@ def validate_target(target: str) -> bool:
             address = ipaddress.ip_address(target)
             if not _is_allowed(address, networks):
                 raise HTTPException(status_code=403, detail="Target address is not authorized for scanning")
-        return True
+        return target
     except ValueError:
         pass
 
@@ -78,4 +78,4 @@ def validate_target(target: str) -> bool:
 
     if not addresses or not all(_is_allowed(address, networks) for address in addresses):
         raise HTTPException(status_code=403, detail="Target hostname resolves outside authorized scan networks")
-    return True
+    return " ".join(str(address) for address in addresses)

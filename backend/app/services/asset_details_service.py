@@ -100,7 +100,7 @@ def get_asset_details(db: Session, asset_id: int):
                 "severity": vuln.severity,
                 "cvss": vuln.cvss_score,
                 "epss": vuln.epss_score,
-                "epss_percentile": vuln.epps_percentile if hasattr(vuln, "epps_percentile") else vuln.epss_percentile,
+                "epss_percentile": vuln.epss_percentile,
                 "description": vuln.description,
                 "published": vuln.published_date,
                 "port_id": vuln.port_id

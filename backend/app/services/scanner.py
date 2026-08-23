@@ -143,7 +143,7 @@ def scan_target(scan_id, target):
 
                     port_entry = Port(
                         asset_id=asset.id,
-                        port_number=port,
+                        port_number=int(port),
                         service=service_info.get("name", ""),
                         state=service_info.get("state", "")
                     )
@@ -153,11 +153,11 @@ def scan_target(scan_id, target):
                     # Generate port ID immediately
                     db.flush()
 
-                    cpe = service_info.get("cpe", "")
+                    cpe_list = service_info.get("cpe") or []
                     product = service_info.get("product", "")
                     version = service_info.get("version", "")
 
-                    if cpe:
+                    for cpe in cpe_list:
 
                         fetch_vulnerabilities(
                             db=db,
