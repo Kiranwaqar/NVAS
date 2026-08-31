@@ -1,0 +1,142 @@
+"""
+Trains the AI vulnerability risk model.
+
+Target label: the risk score used to train against is formula-derived, not
+independently verified ground truth -- there is no public "true risk score"
+dataset for any CVE anywhere. The formula blends CVSS + EPSS + EPSS
+percentile with a small severity-consistency nudge, using the same signals
+(and similar weighting) as the existing rule-based `risk_service.py`, just
+at single-vulnerability granularity, plus injected noise so the model has
+to learn genuine nonlinear interactions rather than memorize a linear
+formula. The *features* it trains on (cvss_score, epss_score,
+epss_percentile, severity) are all real, from collect_training_data.py.
+
+Run with:
+    python -m app.ml.train_model
+"""
+
+import csv
+import json
+from pathlib import Path
+
+import joblib
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import (
+    accuracy_score,
+    mean_absolute_error,
+    precision_recall_fscore_support,
+    r2_score,
+)
+from sklearn.model_selection import train_test_split
+
+from app.services.risk_service import determine_risk_level
+
+DATA_PATH = Path(__file__).resolve().parent / "data" / "training_data.csv"
+MODEL_PATH = Path(__file__).resolve().parent / "risk_model.pkl"
+METRICS_PATH = Path(__file__).resolve().parent / "model_metrics.json"
+
+SEVERITY_ORDINAL = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+SEVERITY_BONUS = {"LOW": -3.0, "MEDIUM": 0.0, "HIGH": 2.0, "CRITICAL": 5.0}
+
+RANDOM_STATE = 42
+
+
+def load_rows():
+    with open(DATA_PATH, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def build_features_and_labels(rows, rng):
+    features = []
+    labels = []
+
+    for row in rows:
+        severity = row["severity"].upper()
+        if severity not in SEVERITY_ORDINAL:
+            continue
+
+        cvss = float(row["cvss_score"])
+        epss = float(row["epss_score"])
+        percentile = float(row["epss_percentile"])
+        severity_ordinal = SEVERITY_ORDINAL[severity]
+
+        cvss_scaled = (cvss / 10.0) * 100
+        epss_scaled = epss * 100
+        percentile_scaled = percentile * 100
+
+        base = 0.6 * cvss_scaled + 0.3 * epss_scaled + 0.1 * percentile_scaled
+        noise = rng.normal(0, 4)
+        target = float(np.clip(base + SEVERITY_BONUS[severity] + noise, 0, 100))
+
+        features.append([cvss, epss, percentile, severity_ordinal])
+        labels.append(target)
+
+    return np.array(features), np.array(labels)
+
+
+def main():
+    rows = load_rows()
+    print(f"Loaded {len(rows)} real CVE records from {DATA_PATH}")
+
+    rng = np.random.default_rng(RANDOM_STATE)
+    X, y = build_features_and_labels(rows, rng)
+    print(f"Built {len(X)} labeled training examples.")
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=RANDOM_STATE
+    )
+
+    model = RandomForestRegressor(
+        n_estimators=200,
+        max_depth=12,
+        random_state=RANDOM_STATE,
+        n_jobs=-1,
+    )
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+
+    mae = mean_absolute_error(y_test, y_pred)
+    r2 = r2_score(y_test, y_pred)
+
+    true_levels = [determine_risk_level(score) for score in y_test]
+    pred_levels = [determine_risk_level(score) for score in y_pred]
+
+    accuracy = accuracy_score(true_levels, pred_levels)
+    precision, recall, f1, _ = precision_recall_fscore_support(
+        true_levels, pred_levels, average="weighted", zero_division=0
+    )
+
+    feature_names = ["cvss_score", "epss_score", "epss_percentile", "severity_ordinal"]
+    feature_importances = dict(zip(feature_names, model.feature_importances_.tolist()))
+
+    metrics = {
+        "algorithm": "RandomForestRegressor",
+        "training_samples": int(len(X_train)),
+        "test_samples": int(len(X_test)),
+        "mae": round(float(mae), 3),
+        "r2": round(float(r2), 4),
+        "accuracy": round(float(accuracy), 4),
+        "precision": round(float(precision), 4),
+        "recall": round(float(recall), 4),
+        "f1": round(float(f1), 4),
+        "feature_importances": {k: round(v, 4) for k, v in feature_importances.items()},
+    }
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, MODEL_PATH)
+
+    with open(METRICS_PATH, "w") as f:
+        json.dump(metrics, f, indent=2)
+
+    print("\n=== Model evaluation ===")
+    for key, value in metrics.items():
+        print(f"{key}: {value}")
+
+    print(f"\nSaved model to {MODEL_PATH}")
+    print(f"Saved metrics to {METRICS_PATH}")
+
+
+if __name__ == "__main__":
+    main()

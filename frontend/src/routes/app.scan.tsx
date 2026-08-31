@@ -1,11 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Play, Square, Target, Activity, Timer, Server } from "lucide-react";
+import { Play, Square, Target, Activity, Timer, Server, Clock, Trash2, CalendarClock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard } from "@/components/nvas/ui";
 import { CyberBackground } from "@/components/nvas/cyber-background";
-import { scanAPI } from "@/lib/api";
+import { scanAPI, scheduledScansAPI, SCAN_TYPES } from "@/lib/api";
+
+interface ScheduledScanItem {
+  id: number;
+  target: string;
+  scan_type: string;
+  interval_minutes: number;
+  enabled: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+}
 
 export const Route = createFileRoute("/app/scan")({
   head: () => ({ meta: [{ title: "Live Scan · Scanvas" }] }),
@@ -24,6 +34,7 @@ function ScanPage() {
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [target, setTarget] = useState("");
+  const [scanType, setScanType] = useState<string>("standard");
   const [scanId, setScanId] = useState<number | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -31,6 +42,11 @@ function ScanPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [scheduled, setScheduled] = useState<ScheduledScanItem[]>([]);
+  const [scheduledLoading, setScheduledLoading] = useState(false);
+  const [scheduledError, setScheduledError] = useState<string | null>(null);
+  const [intervalMinutes, setIntervalMinutes] = useState("60");
+  const [creatingSchedule, setCreatingSchedule] = useState(false);
   const startRef = useRef<number>(0);
   const progress = scanId
     ? status?.toLowerCase().includes("completed")
@@ -53,7 +69,7 @@ function ScanPage() {
     setStatus("pending");
 
     try {
-      const response = await scanAPI.start(target);
+      const response = await scanAPI.start(target, scanType);
       const data = await response.json();
       setScanId(data.scan_id);
       setStatus(data.status ?? "pending");
@@ -102,6 +118,49 @@ function ScanPage() {
     loadHistory();
   }, []);
 
+  const loadScheduled = async () => {
+    setScheduledLoading(true);
+    setScheduledError(null);
+    try {
+      const data = await scheduledScansAPI.list();
+      setScheduled(data);
+    } catch (err) {
+      setScheduledError(err instanceof Error ? err.message : "Failed to load scheduled scans");
+    } finally {
+      setScheduledLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadScheduled();
+  }, []);
+
+  const handleCreateSchedule = async () => {
+    if (!target.trim()) return;
+    const minutes = parseInt(intervalMinutes, 10);
+    if (!minutes || minutes < 1) return;
+
+    setCreatingSchedule(true);
+    setScheduledError(null);
+    try {
+      await scheduledScansAPI.create(target.trim(), minutes, scanType);
+      await loadScheduled();
+    } catch (err) {
+      setScheduledError(err instanceof Error ? err.message : "Failed to create scheduled scan");
+    } finally {
+      setCreatingSchedule(false);
+    }
+  };
+
+  const handleDeleteSchedule = async (id: number) => {
+    try {
+      await scheduledScansAPI.remove(id);
+      setScheduled((prev) => prev.filter((s) => s.id !== id));
+    } catch (err) {
+      setScheduledError(err instanceof Error ? err.message : "Failed to delete scheduled scan");
+    }
+  };
+
   useEffect(() => {
     if (!running) return;
     startRef.current = Date.now();
@@ -123,7 +182,7 @@ function ScanPage() {
         <div className="absolute inset-0 opacity-30">
           <CyberBackground variant="radar" />
         </div>
-        <div className="relative grid gap-4 lg:grid-cols-[1fr_auto]">
+        <div className="relative grid gap-4 lg:grid-cols-[1fr_auto_auto]">
           <div>
             <div className="text-xs font-medium text-muted-foreground">Target</div>
             <div className="relative mt-1.5">
@@ -135,6 +194,20 @@ function ScanPage() {
                 className="h-12 w-full rounded-xl border border-input bg-muted/40 pl-10 pr-4 text-sm font-mono outline-none focus:border-primary/60"
               />
             </div>
+          </div>
+          <div>
+            <div className="text-xs font-medium text-muted-foreground">Scan mode</div>
+            <select
+              value={scanType}
+              onChange={(e) => setScanType(e.target.value)}
+              className="mt-1.5 h-12 rounded-xl border border-input bg-muted/40 px-3 text-sm outline-none focus:border-primary/60"
+            >
+              {SCAN_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t.charAt(0).toUpperCase() + t.slice(1)}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="flex items-end gap-2">
             <button
@@ -247,6 +320,64 @@ function ScanPage() {
               ))}
             </div>
           )}
+        </Card>
+
+        <Card>
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <CalendarClock className="h-4 w-4 text-accent" /> Scheduled scans
+          </div>
+
+          <div className="space-y-2">
+            <input
+              type="number"
+              min={1}
+              value={intervalMinutes}
+              onChange={(e) => setIntervalMinutes(e.target.value)}
+              placeholder="Interval (minutes)"
+              className="h-10 w-full rounded-xl border border-input bg-muted/40 px-3 text-sm outline-none focus:border-primary/60"
+            />
+            <button
+              onClick={handleCreateSchedule}
+              disabled={creatingSchedule || !target.trim()}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:opacity-60"
+            >
+              <Clock className="h-3.5 w-3.5" />
+              {creatingSchedule ? "Scheduling…" : `Schedule "${target || "target"}" every ${intervalMinutes || "?"}m`}
+            </button>
+          </div>
+
+          {scheduledError && <div className="mt-3 text-xs text-danger">{scheduledError}</div>}
+
+          <div className="mt-4 space-y-2">
+            {scheduledLoading ? (
+              <div className="text-sm text-muted-foreground">Loading…</div>
+            ) : scheduled.length === 0 ? (
+              <div className="text-sm text-muted-foreground">No scheduled scans yet.</div>
+            ) : (
+              scheduled.map((s) => (
+                <div key={s.id} className="rounded-xl border border-border bg-foreground/5 p-3">
+                  <div className="flex items-center justify-between text-sm font-medium">
+                    <span className="truncate font-mono">{s.target}</span>
+                    <button
+                      onClick={() => handleDeleteSchedule(s.id)}
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-lg text-danger hover:bg-danger/10"
+                      title="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {s.scan_type} · every {s.interval_minutes}m
+                  </div>
+                  {s.next_run_at && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Next: {new Date(s.next_run_at).toLocaleString()}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </Card>
       </div>
     </div>

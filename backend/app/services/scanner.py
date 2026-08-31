@@ -12,6 +12,14 @@ from app.database.db import SessionLocal
 
 logger = logging.getLogger(__name__)
 
+SCAN_MODES = {
+    "quick": "-sV -T4 --top-ports 100",
+    "standard": "-sV -O --osscan-guess",
+    "aggressive": "-sV -A -O --osscan-guess",
+    "stealth": "-sS -sV -T2",
+    "udp": "-sU -sV --top-ports 50",
+}
+
 
 def get_os(scanner, host):
     try:
@@ -42,14 +50,17 @@ def get_vendor(scanner, host):
     return "Unknown"
 
 
-def scan_target(scan_id, target):
+def scan_target(scan_id, target, scan_type="standard"):
     """Run a scan with a dedicated database session owned by this task."""
     db = SessionLocal()
     scan_log = None
 
     try:
         scanner = nmap.PortScanner()
-        logger.info("Starting scan %s for authorized target %s", scan_id, target)
+        arguments = SCAN_MODES.get(scan_type, SCAN_MODES["standard"])
+        logger.info(
+            "Starting %s scan %s for authorized target %s", scan_type, scan_id, target
+        )
         scan_log = db.query(ScanLog).filter(
             ScanLog.id == scan_id
         ).first()
@@ -60,8 +71,7 @@ def scan_target(scan_id, target):
         scan_log.status = "running"
         db.commit()
 
-        # OS detection temporarily removed
-        scanner.scan(hosts=target, arguments="-sV")
+        scanner.scan(hosts=target, arguments=arguments)
 
         logger.info("Scan %s completed nmap discovery", scan_id)
 
@@ -153,7 +163,9 @@ def scan_target(scan_id, target):
                     # Generate port ID immediately
                     db.flush()
 
-                    cpe_list = service_info.get("cpe") or []
+                    # python-nmap stores this as a single string, not a list
+                    raw_cpe = service_info.get("cpe") or ""
+                    cpe_list = [raw_cpe] if raw_cpe else []
                     product = service_info.get("product", "")
                     version = service_info.get("version", "")
 

@@ -120,7 +120,6 @@ export const authAPI = {
     username: string,
     email: string,
     password: string,
-    role: string = "user",
     fullName?: string,
   ) =>
     apiCall("/register", {
@@ -129,7 +128,6 @@ export const authAPI = {
         username,
         email,
         password,
-        role,
         full_name: fullName,
       },
     }),
@@ -186,14 +184,34 @@ export const assetsAPI = {
 
 // Vulnerabilities API
 export const vulnerabilitiesAPI = {
-  getAll: () =>
-    apiCall("/vulnerabilities/"),
+  getAll: async () => {
+    const response = await apiCall("/vulnerabilities/");
+    return response.data ?? [];
+  },
+};
+
+// Dashboard analytics API
+export const dashboardAPI = {
+  vendors: () => apiCall("/dashboard/vendors"),
+  operatingSystems: () => apiCall("/dashboard/operating-systems"),
+  vulnerabilityTrends: () => apiCall("/dashboard/vulnerability-trends"),
+  topVulnerabilities: () => apiCall("/dashboard/top-vulnerabilities"),
+};
+
+// AI risk API
+export const aiRiskAPI = {
+  summary: () => apiCall("/ai/risk/summary"),
+  vulnerabilities: (limit = 1000) => apiCall(`/ai/risk/vulnerabilities?limit=${limit}`),
+  assets: (limit = 10) => apiCall(`/ai/risk/assets?limit=${limit}`),
+  modelInfo: () => apiCall("/ai/risk/model-info"),
 };
 
 // Scan API
+export const SCAN_TYPES = ["quick", "standard", "aggressive", "stealth", "udp"] as const;
+
 export const scanAPI = {
-  start: (target: string) =>
-    rawFetch(`/scan/${encodeURIComponent(target)}`, {
+  start: (target: string, scanType: string = "standard") =>
+    rawFetch(`/scan/${encodeURIComponent(target)}?scan_type=${encodeURIComponent(scanType)}`, {
       method: "POST",
     }),
 
@@ -202,6 +220,19 @@ export const scanAPI = {
 
   getStatus: (scanId: string) =>
     apiCall(`/scan-status/${scanId}`),
+};
+
+// Scheduled scans API
+export const scheduledScansAPI = {
+  create: (target: string, intervalMinutes: number, scanType: string = "standard") =>
+    apiCall(
+      `/scheduled-scans/?target=${encodeURIComponent(target)}&interval_minutes=${intervalMinutes}&scan_type=${encodeURIComponent(scanType)}`,
+      { method: "POST" },
+    ),
+
+  list: () => apiCall("/scheduled-scans/"),
+
+  remove: (id: number) => apiCall(`/scheduled-scans/${id}`, { method: "DELETE" }),
 };
 
 // Reports API

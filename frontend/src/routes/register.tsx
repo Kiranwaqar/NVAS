@@ -28,7 +28,6 @@ function RegisterPage() {
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState("user");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const score = useMemo(() => strengthOf(pw), [pw]);
@@ -51,7 +50,7 @@ function RegisterPage() {
 
     setLoading(true);
     try {
-      await authAPI.register(username, email, pw, role, fullName);
+      await authAPI.register(username, email, pw, fullName);
       const response = await authAPI.login(username, pw);
       setAuthToken(response.access_token);
       const profile = await authAPI.me();
@@ -59,7 +58,7 @@ function RegisterPage() {
         username: profile.username,
         email: profile.email,
         fullName,
-        role: profile.role || role,
+        role: profile.role,
       });
       nav({ to: "/app/dashboard" });
     } catch (err) {
@@ -99,7 +98,6 @@ function RegisterPage() {
             <Field label="Email" type="email" placeholder="jane@company.io" value={email} onChange={setEmail} />
             <Field label="Password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={pw} onChange={setPw} showPassword={showPassword} onToggleShow={() => setShowPassword(!showPassword)} />
             <Field label="Confirm Password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={confirm} onChange={setConfirm} />
-            <Select label="Role" options={["user", "admin"]} value={role} onChange={setRole} />
 
             <div className="sm:col-span-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -157,25 +155,6 @@ function Field({ label, type = "text", placeholder, value, onChange, showPasswor
           </button>
         )}
       </div>
-    </label>
-  );
-}
-
-function Select({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="block">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1.5 h-11 w-full rounded-xl border border-input bg-muted/40 px-3 text-sm outline-none focus:border-primary/60"
-      >
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o.charAt(0).toUpperCase() + o.slice(1)}
-          </option>
-        ))}
-      </select>
     </label>
   );
 }

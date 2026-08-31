@@ -253,32 +253,30 @@ def get_vulnerability_statistics(db: Session):
     }
     
     
-#trends  
+#trends
 def get_vulnerability_trends(db: Session):
     """
     Returns the number of vulnerabilities discovered each month.
+
+    Grouped in Python rather than with a database-specific date-truncation
+    function (e.g. Postgres' date_trunc), so this works the same on both
+    SQLite (local development) and Postgres (production).
     """
 
-    trends = (
-        db.query(
-            func.date_trunc("month", Vulnerability.created_at).label("month"),
-            func.count(Vulnerability.id).label("count")
-        )
-        .group_by(
-            func.date_trunc("month", Vulnerability.created_at)
-        )
-        .order_by(
-            func.date_trunc("month", Vulnerability.created_at)
-        )
+    created_dates = (
+        db.query(Vulnerability.created_at)
+        .filter(Vulnerability.created_at.isnot(None))
         .all()
     )
 
+    counts = {}
+    for (created_at,) in created_dates:
+        month = created_at.strftime("%Y-%m")
+        counts[month] = counts.get(month, 0) + 1
+
     return [
-        {
-            "month": month.strftime("%Y-%m"),
-            "count": count
-        }
-        for month, count in trends
+        {"month": month, "count": count}
+        for month, count in sorted(counts.items())
     ]
     
     

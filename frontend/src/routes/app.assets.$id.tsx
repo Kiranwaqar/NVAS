@@ -3,8 +3,7 @@ import { ArrowLeft, Cpu, HardDrive, Network, ShieldCheck, Wifi, Package, Brain, 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge, riskTone } from "@/components/nvas/ui";
-import { assetsAPI } from "@/lib/api";
-import { vulnsByAsset } from "@/lib/nvas-data";
+import { assetsAPI, aiRiskAPI } from "@/lib/api";
 
 export const Route = createFileRoute("/app/assets/$id")({
   head: () => ({ meta: [{ title: "Asset Details · Scanvas" }] }),
@@ -23,6 +22,7 @@ function AssetDetail() {
   const { id } = Route.useParams();
   const [asset, setAsset] = useState<any | null>(null);
   const [ports, setPorts] = useState<any[]>([]);
+  const [vulns, setVulns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,8 +38,12 @@ function AssetDetail() {
           throw new Error(assetData?.message || "Asset not found");
         }
         setAsset(assetData);
-        const portData = await assetsAPI.getPorts(id);
+        const [portData, scoredVulns] = await Promise.all([
+          assetsAPI.getPorts(id),
+          aiRiskAPI.vulnerabilities(),
+        ]);
         setPorts(portData);
+        setVulns(scoredVulns.filter((v: any) => String(v.asset_id) === String(id)));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load asset");
       } finally {
@@ -58,10 +62,14 @@ function AssetDetail() {
     throw notFound();
   }
 
-  const vulns = vulnsByAsset(asset.id);
-  const score = asset.host_status === "up" ? 62 : asset.host_status === "down" ? 18 : 42;
-  const patched = vulns.filter((v) => v.status === "Fixed" || v.status === "Verified").length;
-  const patchPct = vulns.length ? Math.round((patched / vulns.length) * 100) : 100;
+  const score = asset.risk_score ?? 0;
+  const riskLevel = asset.risk_level ?? "LOW";
+  const severityCounts = {
+    CRITICAL: vulns.filter((v) => v.severity === "CRITICAL").length,
+    HIGH: vulns.filter((v) => v.severity === "HIGH").length,
+    MEDIUM: vulns.filter((v) => v.severity === "MEDIUM").length,
+    LOW: vulns.filter((v) => v.severity === "LOW").length,
+  };
 
   return (
     <div>
@@ -71,7 +79,7 @@ function AssetDetail() {
       <PageHeader
         title={asset.hostname}
         subtitle={`${asset.ip_address} · ${asset.vendor} · ${asset.os}`}
-        action={<Badge tone={riskTone(asset.risk ?? "Low")}>{asset.risk ?? "Unknown"}</Badge>}
+        action={<Badge tone={riskTone(riskLevel)}>{riskLevel}</Badge>}
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -136,19 +144,18 @@ function AssetDetail() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px] text-sm">
             <thead className="bg-foreground/5 text-left text-[11px] uppercase tracking-widest text-muted-foreground">
-              <tr>{["CVE", "CVSS", "AI Risk", "Severity", "Vendor / Product", "Status"].map((c) => <th key={c} className="px-4 py-3">{c}</th>)}</tr>
+              <tr>{["CVE", "CVSS", "AI Risk", "Severity", "Product / Version"].map((c) => <th key={c} className="px-4 py-3">{c}</th>)}</tr>
             </thead>
             <tbody>
               {vulns.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No vulnerabilities detected on this asset.</td></tr>
+                <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No vulnerabilities detected on this asset.</td></tr>
               ) : vulns.map((v) => (
                 <tr key={v.id} className="border-t border-border hover:bg-foreground/5">
                   <td className="px-4 py-3 font-mono text-primary">{v.cve}</td>
-                  <td className="px-4 py-3 font-mono">{v.cvss.toFixed(1)}</td>
-                  <td className="px-4 py-3 font-mono">{v.aiRisk}</td>
+                  <td className="px-4 py-3 font-mono">{(v.cvss ?? 0).toFixed(1)}</td>
+                  <td className="px-4 py-3 font-mono">{Math.round(v.ai_risk_score)}</td>
                   <td className="px-4 py-3"><Badge tone={riskTone(v.severity)}>{v.severity}</Badge></td>
-                  <td className="px-4 py-3 text-muted-foreground">{v.vendor} · {v.product}</td>
-                  <td className="px-4 py-3"><Badge tone={v.status === "Verified" ? "success" : v.status === "Open" ? "danger" : "warning"}>{v.status}</Badge></td>
+                  <td className="px-4 py-3 text-muted-foreground">{v.product || "Unknown"} · {v.version || "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -158,20 +165,28 @@ function AssetDetail() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card>
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench className="h-4 w-4 text-success" /> Patch Status</div>
-          <div className="text-3xl font-bold">{patchPct}%</div>
-          <div className="text-xs text-muted-foreground">{patched} of {vulns.length} findings remediated</div>
-          <div className="mt-3 h-2 w-full rounded-full bg-muted">
-            <div className="h-full rounded-full bg-success" style={{ width: `${patchPct}%` }} />
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench className="h-4 w-4 text-success" /> Vulnerability Breakdown</div>
+          <div className="space-y-2 text-sm">
+            {([
+              ["CRITICAL", "danger"],
+              ["HIGH", "warning"],
+              ["MEDIUM", "info"],
+              ["LOW", "success"],
+            ] as const).map(([level, tone]) => (
+              <div key={level} className="flex items-center justify-between">
+                <Badge tone={tone}>{level}</Badge>
+                <span className="font-mono">{severityCounts[level]}</span>
+              </div>
+            ))}
           </div>
         </Card>
 
         <Card className="lg:col-span-2">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Brain className="h-4 w-4 text-primary" /> AI Risk Explanation</div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            This asset's composite score of <b className="text-foreground">{score}</b> reflects {vulns.length} active findings,
-            an OS fingerprint of <b className="text-foreground">{a.os}</b>, public exposure across {a.openPorts.length} listening
-            services, and weighted threat-intel signals for the affected products. {a.risk === "Critical" || a.risk === "High"
+            This asset's risk score of <b className="text-foreground">{score}</b> reflects {vulns.length} detected
+            vulnerabilities, an OS fingerprint of <b className="text-foreground">{asset.os || "Unknown"}</b>, and exposure
+            across {ports.length} listening services. {riskLevel === "CRITICAL" || riskLevel === "HIGH"
               ? "Prioritise immediate patching and isolate from untrusted networks until verified."
               : "Maintain current cadence and monitor for new advisories."}
           </p>

@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Brain, TrendingUp, ActivitySquare } from "lucide-react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card } from "@/components/nvas/ui";
-import { ASSETS_GROWTH, OS_DIST, TOP_PORTS, TRAFFIC } from "@/lib/mock-data";
+import { ASSETS_GROWTH, TOP_PORTS, TRAFFIC } from "@/lib/mock-data";
+import { dashboardAPI } from "@/lib/api";
 import { ChartHeader, tooltipStyle } from "./app.dashboard";
 
 export const Route = createFileRoute("/app/analytics")({
@@ -13,24 +15,38 @@ export const Route = createFileRoute("/app/analytics")({
 
 const COLORS = ["var(--color-primary)", "var(--color-secondary)", "var(--color-accent)", "var(--color-success)", "var(--color-warning)"];
 
-const VENDORS = [
-  { name: "Cisco", value: 28 }, { name: "Dell", value: 22 }, { name: "HP", value: 18 },
-  { name: "Apple", value: 12 }, { name: "Ubiquiti", value: 9 }, { name: "Other", value: 11 },
-];
-
-const RISK_TREND = ASSETS_GROWTH.map((d, i) => ({ month: d.month, risk: 60 - i * 1.5 + Math.round(Math.sin(i) * 4) }));
-
-const TOP_VULNS = [
-  { cve: "CVE-2024-21413", count: 47 },
-  { cve: "CVE-2024-3094", count: 38 },
-  { cve: "CVE-2023-50164", count: 29 },
-  { cve: "CVE-2024-1086", count: 22 },
-  { cve: "CVE-2023-4863", count: 18 },
-];
-
 function AnalyticsPage() {
+  const [vendors, setVendors] = useState<{ name: string; value: number }[]>([]);
+  const [osDist, setOsDist] = useState<{ name: string; value: number }[]>([]);
+  const [vulnTrend, setVulnTrend] = useState<{ month: string; count: number }[]>([]);
+  const [topVulns, setTopVulns] = useState<{ cve: string; cvss: number }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      setError(null);
+      try {
+        const [vendorData, osData, trendData, vulnData] = await Promise.all([
+          dashboardAPI.vendors(),
+          dashboardAPI.operatingSystems(),
+          dashboardAPI.vulnerabilityTrends(),
+          dashboardAPI.topVulnerabilities(),
+        ]);
+        setVendors(vendorData.map((v: any) => ({ name: v.vendor, value: v.count })));
+        setOsDist(osData.map((o: any) => ({ name: o.os, value: o.count })));
+        setVulnTrend(trendData);
+        setTopVulns(vulnData.map((v: any) => ({ cve: v.cve, cvss: v.cvss ?? 0 })));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load analytics data");
+      }
+    };
+
+    load();
+  }, []);
+
   return (
     <div>
+      {error && <div className="mb-4 rounded-xl border border-danger/20 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
       <PageHeader title="Analytics" subtitle="Deep-dive metrics, AI predictions and trend intelligence." />
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -66,8 +82,8 @@ function AnalyticsPage() {
           <div className="h-64">
             <ResponsiveContainer>
               <PieChart>
-                <Pie data={VENDORS} dataKey="value" nameKey="name" outerRadius={95} innerRadius={50}>
-                  {VENDORS.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                <Pie data={vendors} dataKey="value" nameKey="name" outerRadius={95} innerRadius={50}>
+                  {vendors.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie>
                 <Tooltip contentStyle={tooltipStyle} />
               </PieChart>
@@ -79,7 +95,7 @@ function AnalyticsPage() {
           <ChartHeader title="OS Distribution" />
           <div className="h-64">
             <ResponsiveContainer>
-              <BarChart data={OS_DIST}>
+              <BarChart data={osDist}>
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
                 <XAxis dataKey="name" stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
@@ -91,30 +107,30 @@ function AnalyticsPage() {
         </Card>
 
         <Card>
-          <ChartHeader title="Risk Trend" subtitle="Average risk score over time" />
+          <ChartHeader title="Vulnerabilities Over Time" subtitle="Newly discovered per month" />
           <div className="h-64">
             <ResponsiveContainer>
-              <LineChart data={RISK_TREND}>
+              <LineChart data={vulnTrend}>
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
                 <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Line dataKey="risk" stroke="var(--color-warning)" strokeWidth={2} dot={{ r: 3 }} />
+                <Line dataKey="count" stroke="var(--color-warning)" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
         <Card>
-          <ChartHeader title="Top Vulnerabilities" />
+          <ChartHeader title="Top Vulnerabilities" subtitle="By CVSS score" />
           <div className="h-64">
             <ResponsiveContainer>
-              <BarChart data={TOP_VULNS} layout="vertical">
+              <BarChart data={topVulns} layout="vertical">
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-                <XAxis type="number" stroke="var(--color-muted-foreground)" fontSize={11} />
+                <XAxis type="number" domain={[0, 10]} stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis dataKey="cve" type="category" stroke="var(--color-muted-foreground)" fontSize={11} width={120} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="count" radius={[0, 8, 8, 0]} fill="var(--color-danger)" />
+                <Bar dataKey="cvss" radius={[0, 8, 8, 0]} fill="var(--color-danger)" />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -27,6 +27,7 @@ import { Route as AppNetworkRouteImport } from './routes/app.network'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
 import { Route as AppAssetsRouteImport } from './routes/app.assets'
 import { Route as AppAnalyticsRouteImport } from './routes/app.analytics'
+import { Route as AppAssetsIndexRouteImport } from './routes/app.assets.index'
 import { Route as AppAssetsIdRouteImport } from './routes/app.assets.$id'
 
 const RegisterRoute = RegisterRouteImport.update({
@@ -119,6 +120,11 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAssetsIndexRoute = AppAssetsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAssetsRoute,
+} as any)
 const AppAssetsIdRoute = AppAssetsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -145,13 +151,13 @@ export interface FileRoutesByFullPath {
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
+  '/app/assets/': typeof AppAssetsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/app/analytics': typeof AppAnalyticsRoute
-  '/app/assets': typeof AppAssetsRouteWithChildren
   '/app/dashboard': typeof AppDashboardRoute
   '/app/network': typeof AppNetworkRoute
   '/app/notifications': typeof AppNotificationsRoute
@@ -165,6 +171,7 @@ export interface FileRoutesByTo {
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
+  '/app/assets': typeof AppAssetsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -187,6 +194,7 @@ export interface FileRoutesById {
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
+  '/app/assets/': typeof AppAssetsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -210,13 +218,13 @@ export interface FileRouteTypes {
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
+    | '/app/assets/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
     | '/register'
     | '/app/analytics'
-    | '/app/assets'
     | '/app/dashboard'
     | '/app/network'
     | '/app/notifications'
@@ -230,6 +238,7 @@ export interface FileRouteTypes {
     | '/app/vulnerabilities'
     | '/app'
     | '/app/assets/$id'
+    | '/app/assets'
   id:
     | '__root__'
     | '/'
@@ -251,6 +260,7 @@ export interface FileRouteTypes {
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
+    | '/app/assets/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -388,6 +398,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/assets/': {
+      id: '/app/assets/'
+      path: '/'
+      fullPath: '/app/assets/'
+      preLoaderRoute: typeof AppAssetsIndexRouteImport
+      parentRoute: typeof AppAssetsRoute
+    }
     '/app/assets/$id': {
       id: '/app/assets/$id'
       path: '/$id'
@@ -400,10 +417,12 @@ declare module '@tanstack/react-router' {
 
 interface AppAssetsRouteChildren {
   AppAssetsIdRoute: typeof AppAssetsIdRoute
+  AppAssetsIndexRoute: typeof AppAssetsIndexRoute
 }
 
 const AppAssetsRouteChildren: AppAssetsRouteChildren = {
   AppAssetsIdRoute: AppAssetsIdRoute,
+  AppAssetsIndexRoute: AppAssetsIndexRoute,
 }
 
 const AppAssetsRouteWithChildren = AppAssetsRoute._addFileChildren(

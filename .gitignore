@@ -1,4 +1,5 @@
 venv/
+.venv/
 .env
 !.env.example
 __pycache__/
@@ -11,3 +12,4 @@ backend/app/reports/*.csv
 backend/app/reports/*.json
 backend/app/reports/*.pdf
 backend/reports/
+backend/test.db

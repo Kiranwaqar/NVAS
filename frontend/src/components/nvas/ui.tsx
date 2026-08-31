@@ -53,8 +53,9 @@ export function Badge({ children, tone = "default" }: { children: ReactNode; ton
 }
 
 export function riskTone(r: string): "danger" | "warning" | "info" | "success" {
-  if (r === "Critical") return "danger";
-  if (r === "High") return "warning";
-  if (r === "Medium") return "info";
+  const normalized = (r || "").toUpperCase();
+  if (normalized === "CRITICAL") return "danger";
+  if (normalized === "HIGH") return "warning";
+  if (normalized === "MEDIUM") return "info";
   return "success";
 }

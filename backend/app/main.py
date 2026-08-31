@@ -1,7 +1,13 @@
+import logging
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +20,8 @@ from app.models.port import Port
 from app.models.vulnerability import Vulnerability
 from app.models.scan_log import ScanLog
 from app.models.user import User
+from app.models.cpe_cache import CpeLookupCache
+from app.models.scheduled_scan import ScheduledScan
 from app.routes.scan import router as scan_router
 from app.routes.assets import router as asset_router
 from app.routes.scan_logs import router as scan_logs_router
@@ -22,6 +30,9 @@ from app.routes.auth import router as auth_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes import vulnerabilities
 from app.routes.asset_details import router as asset_details_router
+from app.routes.ai_risk import router as ai_risk_router
+from app.routes.scheduled_scans import router as scheduled_scans_router
+from app.services.scheduler_service import start_scheduler
 
 cors_origins = [
     origin.strip()
@@ -50,6 +61,14 @@ app.include_router(auth_router)
 app.include_router(vulnerabilities.router)
 app.include_router(dashboard_router)
 app.include_router(asset_details_router)
+app.include_router(ai_risk_router)
+app.include_router(scheduled_scans_router)
+
+
+@app.on_event("startup")
+def on_startup():
+    start_scheduler()
+
 
 @app.get("/")
 def root():
