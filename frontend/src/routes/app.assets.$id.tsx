@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, Cpu, HardDrive, Network, ShieldCheck, Wifi, Package, Brain, Wrench } from "lucide-react";
+import { ArrowLeft, Cpu, HardDrive, Network, ShieldCheck, Wifi, Brain, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge, riskTone } from "@/components/nvas/ui";
@@ -9,14 +9,6 @@ export const Route = createFileRoute("/app/assets/$id")({
   head: () => ({ meta: [{ title: "Asset Details · Scanvas" }] }),
   component: AssetDetail,
 });
-
-const SOFTWARE = [
-  { name: "OpenSSL", v: "3.0.7", patched: false },
-  { name: "nginx", v: "1.24.0", patched: true },
-  { name: "OpenSSH", v: "9.0p1", patched: true },
-  { name: "Python", v: "3.11.4", patched: true },
-  { name: "curl", v: "8.1.2", patched: false },
-];
 
 function AssetDetail() {
   const { id } = Route.useParams();
@@ -100,44 +92,27 @@ function AssetDetail() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <div className="mb-4 text-sm font-semibold">Open Ports & Services</div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[500px] text-sm">
-              <thead className="text-left text-[11px] uppercase tracking-widest text-muted-foreground">
-                <tr><th className="py-2">Port</th><th>Protocol</th><th>Service</th><th>State</th><th>Version</th></tr>
-              </thead>
-              <tbody>
-                {ports.map((p, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="py-3 font-mono">{p.port}</td>
-                    <td>{p.protocol}</td>
-                    <td className="font-medium">{p.service}</td>
-                    <td><Badge tone="success">{p.state}</Badge></td>
-                    <td className="text-muted-foreground">{p.version}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="mb-4 flex items-center gap-2 text-sm font-semibold"><Package className="h-4 w-4 text-accent" /> Installed Software</div>
-          <ul className="space-y-2 text-sm">
-            {SOFTWARE.map((s) => (
-              <li key={s.name} className="flex items-center justify-between rounded-lg border border-border bg-foreground/5 px-3 py-2">
-                <div>
-                  <div className="font-medium">{s.name}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{s.v}</div>
-                </div>
-                <Badge tone={s.patched ? "success" : "warning"}>{s.patched ? "Patched" : "Outdated"}</Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+      <Card className="mt-4">
+        <div className="mb-4 text-sm font-semibold">Open Ports & Services</div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[400px] text-sm">
+            <thead className="text-left text-[11px] uppercase tracking-widest text-muted-foreground">
+              <tr><th className="py-2">Port</th><th>Service</th><th>State</th></tr>
+            </thead>
+            <tbody>
+              {ports.length === 0 ? (
+                <tr><td colSpan={3} className="py-6 text-center text-muted-foreground">No open ports found.</td></tr>
+              ) : ports.map((p, i) => (
+                <tr key={i} className="border-t border-border">
+                  <td className="py-3 font-mono">{p.port_number}</td>
+                  <td className="font-medium">{p.service}</td>
+                  <td><Badge tone={p.state === "open" ? "success" : "default"}>{p.state}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <Card className="mt-4 overflow-hidden p-0">
         <div className="border-b border-border px-4 py-3 text-sm font-semibold">Associated Vulnerabilities ({vulns.length})</div>
@@ -192,26 +167,6 @@ function AssetDetail() {
           </p>
         </Card>
       </div>
-
-      <Card className="mt-4">
-        <div className="mb-4 text-sm font-semibold">Security Timeline</div>
-        <ol className="relative ml-3 space-y-4 border-l border-border pl-5 text-sm">
-          {[
-            { t: "2 h ago", c: "Vulnerability scan completed", tone: "success" as const },
-            { t: "6 h ago", c: "New port detected: 8080", tone: "warning" as const },
-            { t: "1 d ago", c: "AI risk recalculated after EPSS update", tone: "info" as const },
-            { t: "2 d ago", c: "Patch applied for CVE-2024-3094", tone: "success" as const },
-            { t: "3 d ago", c: "OS fingerprint updated", tone: "info" as const },
-            { t: "1 w ago", c: "Asset added to inventory", tone: "default" as const },
-          ].map((e, i) => (
-            <li key={i} className="relative">
-              <span className="absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full" style={{ background: "var(--color-primary)" }} />
-              <div className="text-xs text-muted-foreground">{e.t}</div>
-              <div>{e.c}</div>
-            </li>
-          ))}
-        </ol>
-      </Card>
     </div>
   );
 }

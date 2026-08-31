@@ -1,13 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Brain, TrendingDown, Zap, ShieldCheck, RefreshCw } from "lucide-react";
-import { AreaChart, Area, LineChart, Line, RadialBarChart, RadialBar, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { Brain, Zap, ShieldCheck, TrendingDown } from "lucide-react";
+import { RadialBarChart, RadialBar, ResponsiveContainer } from "recharts";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
-import { AI_RISK_TREND } from "@/lib/nvas-data";
 import { aiRiskAPI } from "@/lib/api";
-import { ChartHeader, tooltipStyle } from "./app.dashboard";
+import { ChartHeader } from "./app.dashboard";
 
 export const Route = createFileRoute("/app/risk")({
   head: () => ({ meta: [{ title: "AI Risk Analysis · Scanvas" }] }),
@@ -67,12 +66,7 @@ function RiskPage() {
     <div>
       <PageHeader
         title="AI Risk Analysis"
-        subtitle="Composite scoring blends CVSS, EPSS, asset importance, exposure and threat intel."
-        action={
-          <div className="inline-flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
-            <RefreshCw className="h-3.5 w-3.5 animate-spin-slow" /> Recalculated 2 min ago
-          </div>
-        }
+        subtitle="Trained model scoring, blending CVSS, EPSS and severity."
       />
 
       {error && <div className="mb-4 rounded-xl border border-danger/20 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
@@ -100,32 +94,6 @@ function RiskPage() {
           </div>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <ChartHeader title="Risk & Health Trend" subtitle="12-month composite movement" />
-          <div className="h-60">
-            <ResponsiveContainer>
-              <AreaChart data={AI_RISK_TREND}>
-                <defs>
-                  <linearGradient id="rr" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-danger)" stopOpacity={0.4} /><stop offset="100%" stopColor="var(--color-danger)" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="hh" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-success)" stopOpacity={0.4} /><stop offset="100%" stopColor="var(--color-success)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-                <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} />
-                <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Area dataKey="composite" stroke="var(--color-danger)" strokeWidth={2} fill="url(#rr)" />
-                <Area dataKey="health" stroke="var(--color-success)" strokeWidth={2} fill="url(#hh)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
           <ChartHeader title="Highest Risk Vulnerabilities" subtitle="Prioritised by AI-predicted score" />
           <ul className="space-y-2">
@@ -177,21 +145,6 @@ function RiskPage() {
               <div className="mt-1 text-xs text-muted-foreground">Contribution to the model's prediction</div>
             </div>
           ))}
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <ChartHeader title="Monthly Improvement" />
-        <div className="h-56">
-          <ResponsiveContainer>
-            <LineChart data={AI_RISK_TREND}>
-              <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-              <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} />
-              <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Line dataKey="health" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 3 }} />
-            </LineChart>
-          </ResponsiveContainer>
         </div>
       </Card>
     </div>

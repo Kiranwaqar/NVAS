@@ -140,11 +140,7 @@ def network_summary(db: Session = Depends(get_db)):
         if asset.host_status == "up":
             active_hosts += 1
 
-        total_ports += len(
-            db.query(Port).filter(
-                Port.asset_id == asset.id
-            ).all()
-        )
+        total_ports += len(asset.ports)
 
     return {
         "total_assets": total_assets,

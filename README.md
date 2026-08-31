@@ -1,19 +1,20 @@
-# Network Vulnerability Assessment System (NVAS)
+# Network Vulnerability Assessment System (NVAS / Scanvas)
 
-NVAS is a full-stack application for discovering authorized network assets, identifying exposed services, enriching them with vulnerability intelligence, prioritizing risk, and exporting assessment reports.
+NVAS (product name **Scanvas**) is a full-stack application for discovering authorized network assets, identifying exposed services, enriching them with vulnerability intelligence, scoring risk with a trained AI model, and exporting assessment reports.
 
 > NVAS must only be used against systems and networks that you own or are explicitly authorized to assess. Scanning is disabled by default until authorized network ranges are configured.
 
 ## What it does
 
 - Authenticates users with JWT access tokens and bcrypt password hashing.
-- Scans approved hosts and CIDR ranges with Nmap.
+- Scans approved hosts and CIDR ranges with Nmap, in one of five modes (quick / standard / aggressive / stealth / udp).
 - Stores discovered assets, ports, services, operating-system hints, vendor information, and scan history.
-- Looks up vulnerabilities using CPE information, NVD CVEs, CVSS, and EPSS data.
-- Calculates asset risk and provides dashboard analytics.
-- Supports asset and vulnerability filtering, search, sorting, pagination, and detail views.
+- Supports recurring **scheduled scans** on a configurable interval, run automatically by an in-process scheduler.
+- Looks up vulnerabilities using CPE information, NVD CVEs, CVSS, and EPSS data — with NVD/EPSS responses cached so repeat scans don't refetch data already known.
+- Scores each vulnerability with an **AI model** (Random Forest, trained on ~10,000 real NVD/EPSS records) alongside the existing rule-based per-asset risk score, and validates the model against CISA's real Known Exploited Vulnerabilities catalog.
+- Supports asset and vulnerability filtering, search, sorting, pagination, and detail views, plus a combined `/search` endpoint across assets and vulnerabilities.
 - Exports asset and vulnerability reports as JSON, CSV, and PDF.
-- Provides a React/TanStack frontend for login, assets, scans, dashboards, reports, and vulnerability views.
+- Provides a React/TanStack Start frontend for login, assets, scans, AI risk, analytics, dashboards, reports, and vulnerability views — all backed by real data (no mock/placeholder data remains anywhere in the app).
 
 ## Architecture
 
@@ -25,12 +26,14 @@ React + TanStack Start frontend
 FastAPI API
   |- Authentication and role checks
   |- Scan authorization and rate limiting
-  |- Nmap scanner background task
-  |- Vulnerability and risk services
-  |- Dashboard and report services
+  |- Nmap scanner background task + recurring scheduler (APScheduler)
+  |- Vulnerability intelligence (NVD/EPSS, cached) and risk services
+  |- AI risk model (scikit-learn, trained offline, served live)
+  |- Dashboard, search, and report services
             |
             v
 PostgreSQL (production) or SQLite (local development)
+  |- Schema managed by Alembic migrations
 ```
 
 ## Repository layout
@@ -39,9 +42,11 @@ PostgreSQL (production) or SQLite (local development)
 NVAS/
 |- backend/                 FastAPI service, database models, scanner, reports, tests
 |  |- app/routes/           HTTP API endpoints
-|  |- app/services/         Scanning, authentication, risk, and intelligence logic
+|  |- app/services/         Scanning, authentication, risk, scheduling, and intelligence logic
 |  |- app/models/           SQLAlchemy database models
 |  |- app/schemas/          Pydantic request/response contracts
+|  |- app/ml/               AI risk model: data collection, training script, and trained artifacts
+|  |- alembic/               Database migrations
 |  `- tests/                Focused backend tests
 |- frontend/                React/TanStack Start application
 |  `- src/routes/           Application pages
@@ -51,9 +56,9 @@ NVAS/
 
 ## Prerequisites
 
-- Python 3.12 or newer
+- Python 3.11 or newer (the production Docker image uses 3.12)
 - Node.js 20 or newer
-- Nmap installed and available on `PATH`
+- Nmap installed and available on `PATH` — OS detection (`standard`/`aggressive` scan modes) works best with elevated/administrator privileges; without them, Nmap gracefully falls back and OS is reported as `Unknown`
 - PostgreSQL for production (SQLite works for a local proof of concept)
 
 ## Configuration
@@ -74,12 +79,12 @@ Configure the following values in `backend/.env`:
 | `ALLOWED_SCAN_NETWORKS` | Yes for scanning | Comma-separated CIDR ranges that your organization owns or is authorized to assess. |
 | `MAX_SCAN_HOSTS` | No | Maximum addresses allowed in a single CIDR scan. Defaults to `256`. |
 
-Example local configuration:
+Example local configuration (the frontend dev server runs on port **8080**, not Vite's usual 5173 — see [frontend/vite.config.ts](frontend/vite.config.ts)):
 
 ```env
 DATABASE_URL=sqlite:///./test.db
 SECRET_KEY=generate-a-long-random-value-here
-CORS_ORIGINS=http://localhost:5173
+CORS_ORIGINS=http://localhost:8080
 ALLOWED_SCAN_NETWORKS=192.168.1.0/24
 MAX_SCAN_HOSTS=256
 ```
@@ -100,70 +105,101 @@ uvicorn app.main:app --reload --port 8000
 
 Open the interactive API documentation at `http://127.0.0.1:8000/docs`.
 
+The trained AI risk model (`backend/app/ml/risk_model.pkl`) is already committed, so no training step is required to run the app. To regenerate it against fresh NVD/EPSS/CISA KEV data:
+
+```powershell
+cd backend
+python -m app.ml.collect_training_data
+python -m app.ml.train_model
+```
+
 ### Frontend
 
 In another terminal:
 
 ```powershell
 cd frontend
-npm ci
+npm install
 $env:VITE_API_URL = "http://127.0.0.1:8000"
 npm run dev
 ```
 
-Open the URL printed by Vite, normally `http://localhost:5173`.
+Open the URL printed by Vite — this project runs on `http://localhost:8080`, not the Vite default of 5173.
+
+> Use `npm install`, not `npm ci` — this project's lockfile currently hits a known npm bug with cross-platform optional dependencies (`EBADPLATFORM` on `@esbuild/aix-ppc64`) when `npm ci` is used.
 
 ## Roles and access
 
 Public registration always creates the unprivileged `user` role. A user cannot choose their own role through the registration API.
 
 - `user`: can view authenticated application data.
-- `admin`: can start authorized scans, delete assets, and export reports.
+- `admin`: can start authorized scans, create/delete scheduled scans, delete assets, and export reports.
 
-Create or promote the initial administrator through the controlled database/deployment process. Do not expose an unauthenticated role-management endpoint.
+There is no seed script yet. To promote the first administrator locally, update the row directly, e.g. against SQLite:
+
+```powershell
+python -c "import sqlite3; c = sqlite3.connect('test.db'); c.execute(\"UPDATE users SET role='admin' WHERE username='youruser'\"); c.commit()"
+```
+
+Do not expose an unauthenticated role-management endpoint.
 
 ## Main API areas
 
 | Area | Examples |
 |---|---|
 | Authentication | `POST /register`, `POST /login`, `GET /me` |
-| Scanning | `POST /scan/{target}`, `GET /scan-history`, `GET /scan-status/{scan_id}` |
+| Scanning | `POST /scan/{target}?scan_type=...`, `GET /scan-history`, `GET /scan-status/{scan_id}` |
+| Scheduled scans | `POST /scheduled-scans/`, `GET /scheduled-scans/`, `DELETE /scheduled-scans/{id}` |
 | Assets | `GET /assets`, `GET /assets/{asset_id}`, `GET /assets/{asset_id}/ports` |
 | Vulnerabilities | `GET /vulnerabilities/`, `GET /vulnerabilities/{vulnerability_id}` |
-| Dashboard | `GET /dashboard/summary`, risk, vendor, trend, and activity endpoints |
+| AI risk | `GET /ai/risk/summary`, `/ai/risk/vulnerabilities`, `/ai/risk/assets`, `/ai/risk/model-info` |
+| Search | `GET /search?q=...` — combined asset + vulnerability search |
+| Dashboard | `GET /dashboard/summary`, risk, vendor, OS, trend, and activity endpoints |
 | Reports | `GET /reports/json`, `/reports/csv`, `/reports/pdf` and vulnerability equivalents |
 
-See [API_documentation.md](API_documentation.md) and the FastAPI `/docs` page for the endpoint contract.
+See [API_documentation.md](API_documentation.md) and the FastAPI `/docs` page for the full endpoint contract.
+
+## The AI risk model
+
+`backend/app/ml/` contains the full, honest pipeline:
+
+1. `collect_training_data.py` pulls ~10,000 real CVEs from NVD, joins real EPSS scores from FIRST.org, and pulls a sample of confirmed-exploited CVEs from CISA's Known Exploited Vulnerabilities (KEV) catalog — all real, official sources, no fabricated data.
+2. `train_model.py` trains a `RandomForestRegressor` on CVSS/EPSS/severity. Since no public dataset of "the correct risk score" exists, the training *target* is formula-derived (documented in the script) — but `is_kev` is deliberately excluded from training, so the script can validate afterward, non-circularly, whether the model's predictions independently agree with real confirmed-exploitation data it was never shown.
+3. `app/services/ai_risk_service.py` serves live predictions via `/ai/risk/*`.
+
+Current evaluation (see `GET /ai/risk/model-info` for live numbers): R² ≈ 0.94, risk-level accuracy ≈ 85%, and confirmed-KEV vulnerabilities in the test set score ~36 points higher on average than non-KEV ones.
 
 ## Security controls
 
 - JWT authentication for protected endpoints.
 - Bcrypt password hashing.
-- Role checks for scan, deletion, and report operations.
+- Role checks for scan, scheduled-scan, deletion, and report operations.
 - Configured CORS allowlist; wildcard origins are not used.
 - Explicit scan-network allowlist and CIDR-size limit.
 - Hostname resolution checks to prevent targets from escaping the allowlist.
-- Per-user scan rate limiting.
+- Per-user scan rate limiting (in-memory — resets on restart, does not coordinate across multiple processes; fine for a single-worker deployment, not yet production-hardened for horizontal scaling).
 - Dedicated database session for each background scan task.
 
 ## Testing
 
-Backend security and validation tests are under `backend/tests`.
+Backend tests are under `backend/tests`.
 
 ```powershell
 cd backend
 python -m pytest tests -q
 ```
 
-The current suite covers public-registration policy, administrator authorization, authorized scan ranges, CIDR limits, and hostname resolution safeguards.
+The current suite (11 tests) covers public-registration policy, administrator authorization, authorized scan ranges, CIDR limits, and hostname resolution safeguards. It does not yet cover the scanner, risk calculation, the AI model, caching, or scheduling — see "Still to do" below.
 
 ## Deployment notes
 
-- Set all production environment variables in the hosting platform, never in Git.
-- Install Nmap in the backend container; the included Dockerfile does this.
+**Frontend and backend deploy separately** — the backend (Python, Nmap, background tasks, the recurring scan scheduler) cannot run on a serverless platform like Vercel; it needs a host that runs a persistent process (e.g. Render, which the interactive API docs reference as the existing production URL).
+
+- **Frontend on Vercel**: `frontend/vite.config.ts` explicitly sets `nitro: { preset: "vercel" }`. Without this, the shared build config defaults to targeting **Cloudflare Workers** instead, which does not produce output Vercel can deploy — confirmed by testing both build outputs directly. Set `VITE_API_URL` as a Vercel environment variable pointing at the deployed backend URL.
+- **Backend**: set all production environment variables in the hosting platform, never in Git. Install Nmap in the backend container — the included `Dockerfile` does this and installs everything in `requirements.txt`.
+- Once the frontend has a real deployed URL, update the backend's `CORS_ORIGINS` to include it, or the deployed frontend won't be able to call the API.
 - Use PostgreSQL and managed backups in production.
-- Run schema migrations as part of deployment: `cd backend && alembic upgrade head`.
-- Restrict `CORS_ORIGINS` to the deployed frontend URL.
+- Run schema migrations as part of deployment: `cd backend && alembic upgrade head`. (The current production database was adopted into Alembic via `alembic stamp head` against its existing schema — no data was altered.)
 - Configure `ALLOWED_SCAN_NETWORKS` to only the organization-approved ranges.
 - Use a real task queue/worker for long-running production scans rather than relying on a single web-process worker.
 
@@ -171,32 +207,29 @@ The current suite covers public-registration policy, administrator authorization
 
 ### Completed
 
-- Set up the FastAPI backend, SQLAlchemy models, PostgreSQL/SQLite configuration, and Docker-based Nmap environment.
-- Implemented JWT login, bcrypt password hashing, user registration, and role-based access checks.
-- Implemented network asset discovery, port/service collection, scan history, duplicate-asset handling, and background scan execution.
-- Added vulnerability intelligence using CPE data, NVD CVEs, CVSS, EPSS, vulnerability storage, and per-asset risk calculation.
-- Built asset, vulnerability, dashboard, analytics, and report APIs, including filtering, search, pagination, risk summaries, and JSON/CSV/PDF exports.
-- Built the frontend foundation: authentication screens, application shell, dashboard, asset views, scan page, reports, and vulnerability views.
-- Added initial security hardening: administrator-only scans and asset deletion, authenticated data access, CORS configuration, scan-network allowlisting, scan-size limits, and focused security tests.
-- Removed generated build output and previously generated report files from source control.
-- Trained and served an AI risk-prediction model (real NVD/EPSS data, evaluated, `/ai/risk/*` endpoints) replacing the plan's original rule-based-only scoring.
-- Added scan modes (quick/standard/aggressive/stealth/udp), OS detection, NVD/EPSS result caching, scheduled recurring scans, and consistent structured logging to the scanner.
-- Wired the dashboard, risk, asset detail, analytics, vulnerabilities, and scan pages to live backend data.
-- Added SQLAlchemy relationships, Pydantic response models on the endpoints that previously returned raw ORM objects, a generic `/search` endpoint, and Alembic migrations (baselined against the existing database).
+- FastAPI backend, SQLAlchemy models with relationships, Pydantic response models, PostgreSQL/SQLite configuration, Alembic migrations, and a Docker-based Nmap environment.
+- JWT login, bcrypt password hashing, user registration, and role-based access checks.
+- Network asset discovery across five scan modes, OS detection, port/service collection, scan history, duplicate-asset handling, background scan execution, and recurring scheduled scans.
+- Vulnerability intelligence using CPE data, NVD CVEs, CVSS, EPSS, cached NVD/EPSS lookups, vulnerability storage, and per-asset rule-based risk calculation.
+- A trained, evaluated AI risk model (real data, validated against CISA's real Known Exploited Vulnerabilities catalog) served via `/ai/risk/*`.
+- Asset, vulnerability, dashboard, analytics, search, and report APIs, including filtering, pagination, risk summaries, and JSON/CSV/PDF exports.
+- A frontend wired entirely to real backend data — dashboard, AI risk, asset views, analytics, scan page (with scan-mode selection and scheduling UI), reports, and vulnerability views. Pages and widgets with no backing API (network topology, notifications, remediation, most of settings) were removed rather than left showing fake data.
+- Security hardening: administrator-only scans/scheduling/deletion/reports, authenticated data access, CORS configuration, scan-network allowlisting, scan-size limits, and focused security tests.
+- Verified the frontend builds cleanly for both local development and Vercel deployment (`nitro: { preset: "vercel" }`), with zero TypeScript errors.
 
 ### Still to do before final submission
 
-1. Wire the remaining fully-mock pages (network topology, notifications, remediation, settings, threat intel) to real APIs — these have no backend support yet, so this also means designing and building those endpoints.
-2. Add seed/admin setup instructions and production database backup guidance.
-3. Expand automated tests to cover authentication, API authorization, scanner failure handling, report generation, risk calculations, and the AI risk/caching/scheduling additions.
-4. Add CI to run backend tests and frontend lint/build checks on every push.
+1. Build backend support for network topology, notifications, remediation, and settings — currently removed from the frontend entirely since no API exists for them.
+2. Add a seed/admin-setup script (currently a manual database update) and production database backup guidance.
+3. Expand automated tests to cover the scanner, risk calculation, the AI model, NVD/EPSS caching, and scheduled scans — none of this session's additions have test coverage yet.
+4. Add CI to run backend tests and frontend build/type checks on every push.
 5. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.
 6. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
-9. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
+7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
 
-Connect the dashboard and vulnerability-related frontend pages to the live backend APIs, then run an end-to-end scan of an authorized test network. This will expose the highest-value integration issues before final documentation and presentation work begins.
+Write automated tests for what's already built (scanner, risk calculation, AI model, caching, scheduling) before adding anything new — none of it currently has test coverage, which is the single biggest risk to the project staying correct as it changes.
 
 ## License
 

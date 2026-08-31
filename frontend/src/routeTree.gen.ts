@@ -15,15 +15,11 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppVulnerabilitiesRouteImport } from './routes/app.vulnerabilities'
-import { Route as AppThreatIntelRouteImport } from './routes/app.threat-intel'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppScanRouteImport } from './routes/app.scan'
 import { Route as AppRiskRouteImport } from './routes/app.risk'
 import { Route as AppReportsRouteImport } from './routes/app.reports'
-import { Route as AppRemediationRouteImport } from './routes/app.remediation'
 import { Route as AppProfileRouteImport } from './routes/app.profile'
-import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
-import { Route as AppNetworkRouteImport } from './routes/app.network'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
 import { Route as AppAssetsRouteImport } from './routes/app.assets'
 import { Route as AppAnalyticsRouteImport } from './routes/app.analytics'
@@ -60,11 +56,6 @@ const AppVulnerabilitiesRoute = AppVulnerabilitiesRouteImport.update({
   path: '/vulnerabilities',
   getParentRoute: () => AppRoute,
 } as any)
-const AppThreatIntelRoute = AppThreatIntelRouteImport.update({
-  id: '/threat-intel',
-  path: '/threat-intel',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -85,24 +76,9 @@ const AppReportsRoute = AppReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
-const AppRemediationRoute = AppRemediationRouteImport.update({
-  id: '/remediation',
-  path: '/remediation',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNotificationsRoute = AppNotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNetworkRoute = AppNetworkRouteImport.update({
-  id: '/network',
-  path: '/network',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
@@ -139,15 +115,11 @@ export interface FileRoutesByFullPath {
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/assets': typeof AppAssetsRouteWithChildren
   '/app/dashboard': typeof AppDashboardRoute
-  '/app/network': typeof AppNetworkRoute
-  '/app/notifications': typeof AppNotificationsRoute
   '/app/profile': typeof AppProfileRoute
-  '/app/remediation': typeof AppRemediationRoute
   '/app/reports': typeof AppReportsRoute
   '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/threat-intel': typeof AppThreatIntelRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -159,15 +131,11 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/dashboard': typeof AppDashboardRoute
-  '/app/network': typeof AppNetworkRoute
-  '/app/notifications': typeof AppNotificationsRoute
   '/app/profile': typeof AppProfileRoute
-  '/app/remediation': typeof AppRemediationRoute
   '/app/reports': typeof AppReportsRoute
   '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/threat-intel': typeof AppThreatIntelRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -182,15 +150,11 @@ export interface FileRoutesById {
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/assets': typeof AppAssetsRouteWithChildren
   '/app/dashboard': typeof AppDashboardRoute
-  '/app/network': typeof AppNetworkRoute
-  '/app/notifications': typeof AppNotificationsRoute
   '/app/profile': typeof AppProfileRoute
-  '/app/remediation': typeof AppRemediationRoute
   '/app/reports': typeof AppReportsRoute
   '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/threat-intel': typeof AppThreatIntelRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -206,15 +170,11 @@ export interface FileRouteTypes {
     | '/app/analytics'
     | '/app/assets'
     | '/app/dashboard'
-    | '/app/network'
-    | '/app/notifications'
     | '/app/profile'
-    | '/app/remediation'
     | '/app/reports'
     | '/app/risk'
     | '/app/scan'
     | '/app/settings'
-    | '/app/threat-intel'
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
@@ -226,15 +186,11 @@ export interface FileRouteTypes {
     | '/register'
     | '/app/analytics'
     | '/app/dashboard'
-    | '/app/network'
-    | '/app/notifications'
     | '/app/profile'
-    | '/app/remediation'
     | '/app/reports'
     | '/app/risk'
     | '/app/scan'
     | '/app/settings'
-    | '/app/threat-intel'
     | '/app/vulnerabilities'
     | '/app'
     | '/app/assets/$id'
@@ -248,15 +204,11 @@ export interface FileRouteTypes {
     | '/app/analytics'
     | '/app/assets'
     | '/app/dashboard'
-    | '/app/network'
-    | '/app/notifications'
     | '/app/profile'
-    | '/app/remediation'
     | '/app/reports'
     | '/app/risk'
     | '/app/scan'
     | '/app/settings'
-    | '/app/threat-intel'
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
@@ -314,13 +266,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVulnerabilitiesRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/threat-intel': {
-      id: '/app/threat-intel'
-      path: '/threat-intel'
-      fullPath: '/app/threat-intel'
-      preLoaderRoute: typeof AppThreatIntelRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/settings': {
       id: '/app/settings'
       path: '/settings'
@@ -349,32 +294,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/remediation': {
-      id: '/app/remediation'
-      path: '/remediation'
-      fullPath: '/app/remediation'
-      preLoaderRoute: typeof AppRemediationRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/profile': {
       id: '/app/profile'
       path: '/profile'
       fullPath: '/app/profile'
       preLoaderRoute: typeof AppProfileRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/notifications': {
-      id: '/app/notifications'
-      path: '/notifications'
-      fullPath: '/app/notifications'
-      preLoaderRoute: typeof AppNotificationsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/network': {
-      id: '/app/network'
-      path: '/network'
-      fullPath: '/app/network'
-      preLoaderRoute: typeof AppNetworkRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/dashboard': {
@@ -433,15 +357,11 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAssetsRoute: typeof AppAssetsRouteWithChildren
   AppDashboardRoute: typeof AppDashboardRoute
-  AppNetworkRoute: typeof AppNetworkRoute
-  AppNotificationsRoute: typeof AppNotificationsRoute
   AppProfileRoute: typeof AppProfileRoute
-  AppRemediationRoute: typeof AppRemediationRoute
   AppReportsRoute: typeof AppReportsRoute
   AppRiskRoute: typeof AppRiskRoute
   AppScanRoute: typeof AppScanRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppThreatIntelRoute: typeof AppThreatIntelRoute
   AppVulnerabilitiesRoute: typeof AppVulnerabilitiesRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -450,15 +370,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAssetsRoute: AppAssetsRouteWithChildren,
   AppDashboardRoute: AppDashboardRoute,
-  AppNetworkRoute: AppNetworkRoute,
-  AppNotificationsRoute: AppNotificationsRoute,
   AppProfileRoute: AppProfileRoute,
-  AppRemediationRoute: AppRemediationRoute,
   AppReportsRoute: AppReportsRoute,
   AppRiskRoute: AppRiskRoute,
   AppScanRoute: AppScanRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppThreatIntelRoute: AppThreatIntelRoute,
   AppVulnerabilitiesRoute: AppVulnerabilitiesRoute,
   AppIndexRoute: AppIndexRoute,
 }

@@ -72,12 +72,6 @@ function LoginPage() {
               </svg>
             </div>
           </div>
-
-          <blockquote className="max-w-md text-sm text-muted-foreground">
-            "Scanvas turns weeks of vulnerability triage into hours. It's the SOC platform we wish
-            we'd built ourselves."
-            <div className="mt-2 text-xs">— Head of Security Operations, Fortune 500</div>
-          </blockquote>
         </div>
 
         {/* RIGHT — form */}

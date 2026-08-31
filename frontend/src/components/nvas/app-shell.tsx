@@ -1,9 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
-  LayoutDashboard, Radar, ServerCog, Network, FileBarChart2, LineChart,
+  LayoutDashboard, Radar, ServerCog, FileBarChart2, LineChart,
   Settings, User, LogOut, Search, Shield, HelpCircle, Sun, Moon, Menu,
-  ShieldAlert, Brain, Wrench, Globe2, BellRing,
+  ShieldAlert, Brain,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "@/lib/theme";
@@ -18,12 +18,8 @@ const NAV = [
   { to: "/app/assets", label: "Assets", icon: ServerCog },
   { to: "/app/vulnerabilities", label: "Vulnerabilities", icon: ShieldAlert },
   { to: "/app/risk", label: "AI Risk", icon: Brain },
-  { to: "/app/remediation", label: "Remediation", icon: Wrench },
-  { to: "/app/threat-intel", label: "Threat Intel", icon: Globe2 },
-  { to: "/app/network", label: "Network", icon: Network },
   { to: "/app/reports", label: "Reports", icon: FileBarChart2 },
   { to: "/app/analytics", label: "Analytics", icon: LineChart },
-  { to: "/app/notifications", label: "Notifications", icon: BellRing },
   { to: "/app/settings", label: "Settings", icon: Settings },
   { to: "/app/profile", label: "Profile", icon: User },
 ];

@@ -192,8 +192,11 @@ export const vulnerabilitiesAPI = {
 
 // Dashboard analytics API
 export const dashboardAPI = {
+  summary: () => apiCall("/dashboard/summary"),
   vendors: () => apiCall("/dashboard/vendors"),
   operatingSystems: () => apiCall("/dashboard/operating-systems"),
+  riskDistribution: () => apiCall("/dashboard/risk-distribution"),
+  topRiskyAssets: () => apiCall("/dashboard/top-risky-assets"),
   vulnerabilityTrends: () => apiCall("/dashboard/vulnerability-trends"),
   topVulnerabilities: () => apiCall("/dashboard/top-vulnerabilities"),
 };
