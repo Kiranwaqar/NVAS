@@ -2,17 +2,18 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.asset import Asset
-from app.models.port import Port
 from app.services.auth import admin_required, get_current_user
 from app.services.asset_details_service import get_asset_details
 from app.models.user import User
+from app.schemas.asset import AssetResponse
+from app.schemas.port import PortResponse
 
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 # Get all assets + filtering
-@router.get("/assets")
+@router.get("/assets", response_model=list[AssetResponse])
 def get_assets(
     status: str = Query(None),
     os: str = Query(None),
@@ -40,7 +41,7 @@ def get_assets(
 
 
 # Search by keyword (IP, hostname, vendor)
-@router.get("/assets/search/{keyword}")
+@router.get("/assets/search/{keyword}", response_model=list[AssetResponse])
 def search_assets(
     keyword: str,
     db: Session = Depends(get_db)
@@ -75,13 +76,16 @@ def get_asset(
 
 
 # Get ports of asset
-@router.get("/assets/{asset_id}/ports")
+@router.get("/assets/{asset_id}/ports", response_model=list[PortResponse])
 def get_asset_ports(asset_id: int, db: Session = Depends(get_db)):
-    ports = db.query(Port).filter(
-        Port.asset_id == asset_id
-    ).all()
+    asset = db.query(Asset).filter(
+        Asset.id == asset_id
+    ).first()
 
-    return ports
+    if not asset:
+        return []
+
+    return asset.ports
 
 
 # Delete asset
@@ -99,10 +103,8 @@ def delete_asset(
     if not asset:
         return {"message": "Asset not found"}
 
-    db.query(Port).filter(
-        Port.asset_id == asset.id
-    ).delete()
-
+    # cascade="all, delete-orphan" on Asset.ports/vulnerabilities handles
+    # deleting related ports and vulnerabilities automatically
     db.delete(asset)
     db.commit()
 

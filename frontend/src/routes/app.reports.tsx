@@ -48,7 +48,7 @@ function ReportsPage() {
       try {
         const assetsSummary = await assetsAPI.summary();
         const networkSummary = await assetsAPI.networkSummary();
-        const vulns = await vulnerabilitiesAPI.getAll();
+        const vulns: Vulnerability[] = await vulnerabilitiesAPI.getAll();
 
         setStats({
           totalAssets: assetsSummary.total_assets,

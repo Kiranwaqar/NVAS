@@ -11,14 +11,12 @@ import {
   ServerCog,
   X,
   ExternalLink,
-  FileText,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
-import { ASSETS } from "@/lib/mock-data";
-import { vulnerabilitiesAPI } from "@/lib/api";
+import { aiRiskAPI, assetsAPI } from "@/lib/api";
 
 export const Route = createFileRoute("/app/vulnerabilities")({
   head: () => ({ meta: [{ title: "Vulnerabilities · Scanvas" }] }),
@@ -28,32 +26,23 @@ export const Route = createFileRoute("/app/vulnerabilities")({
 interface VulnerabilitySummary {
   id?: number;
   asset_id?: number;
-  assetId?: number;
   cve_id?: string;
   cve?: string;
   cvss_score?: number;
+  cvss?: number;
   severity?: string;
-  status?: string;
-  vendor?: string;
   product?: string;
   version?: string;
   epss?: number;
-  aiRisk?: number;
+  ai_risk_score?: number;
   description?: string;
   published_date?: string;
   published?: string;
-  lastDetected?: string;
-  plainEnglish?: string;
-  whyDangerous?: string;
-  businessImpact?: string;
-  references?: { label: string; url: string }[];
-  patchUrl?: string;
-  installedVersion?: string;
-  fixedVersion?: string;
-  exploitAvailable?: boolean;
-  exploitStatus?: string;
-  cwe?: string;
-  attackVector?: string;
+}
+
+interface AssetLookup {
+  hostname?: string;
+  ip_address?: string;
 }
 
 function VulnsPage() {
@@ -62,27 +51,25 @@ function VulnsPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<VulnerabilitySummary | null>(null);
   const [vulns, setVulns] = useState<VulnerabilitySummary[]>([]);
+  const [assetsById, setAssetsById] = useState<Record<number, AssetLookup>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pageSize = 10;
 
   const summary = useMemo(() => {
     const total = vulns.length;
-    const critical = vulns.filter((v) => v.severity === "Critical").length;
-    const high = vulns.filter((v) => v.severity === "High").length;
-    const medium = vulns.filter((v) => v.severity === "Medium").length;
-    const low = vulns.filter((v) => v.severity === "Low").length;
+    const bySeverity = (level: string) =>
+      vulns.filter((v) => (v.severity ?? "").toUpperCase() === level).length;
+    const critical = bySeverity("CRITICAL");
+    const high = bySeverity("HIGH");
+    const medium = bySeverity("MEDIUM");
+    const low = bySeverity("LOW");
     const avgCvss = total
-      ? vulns.reduce((sum, v) => sum + Number(v.cvss_score ?? 0), 0) / total
+      ? vulns.reduce((sum, v) => sum + Number(v.cvss_score ?? v.cvss ?? 0), 0) / total
       : 0;
     const avgEpss = total ? vulns.reduce((sum, v) => sum + Number(v.epss ?? 0), 0) / total : 0;
     const avgAiRisk = total
-      ? Math.round(
-          vulns.reduce((sum, v) => {
-            const cvss = Number(v.cvss_score ?? 0);
-            return sum + Number(v.aiRisk ?? Math.min(100, Math.round(cvss * 8)));
-          }, 0) / total,
-        )
+      ? Math.round(vulns.reduce((sum, v) => sum + Number(v.ai_risk_score ?? 0), 0) / total)
       : 0;
     const assetsAtRisk = new Set(vulns.map((v) => v.asset_id)).size;
     return { total, critical, high, medium, low, avgCvss, avgEpss, avgAiRisk, assetsAtRisk };
@@ -93,8 +80,14 @@ function VulnsPage() {
       setLoading(true);
       setError(null);
       try {
-        const data = await vulnerabilitiesAPI.getAll();
-        setVulns(data);
+        const [vulnData, assetData] = await Promise.all([
+          aiRiskAPI.vulnerabilities(),
+          assetsAPI.getAll(),
+        ]);
+        setVulns(vulnData);
+        setAssetsById(
+          Object.fromEntries(assetData.map((a: any) => [a.id, { hostname: a.hostname, ip_address: a.ip_address }])),
+        );
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load vulnerabilities");
       } finally {
@@ -109,10 +102,9 @@ function VulnsPage() {
     () =>
       vulns.filter((v) => {
         const cve = (v.cve_id ?? v.cve ?? "").toString();
-        const vendor = (v.vendor ?? "").toString();
         const product = (v.product ?? v.version ?? "").toString();
-        const m = [cve, vendor, product].join(" ").toLowerCase().includes(q.toLowerCase());
-        const s = sev === "All" || v.severity === sev;
+        const m = [cve, product].join(" ").toLowerCase().includes(q.toLowerCase());
+        const s = sev === "All" || (v.severity ?? "").toUpperCase() === sev.toUpperCase();
         return m && s;
       }),
     [q, sev, vulns],
@@ -200,7 +192,7 @@ function VulnsPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search CVE, vendor, product..."
+              placeholder="Search CVE, product..."
               className="h-10 w-full rounded-xl border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none focus:border-primary/60"
             />
           </div>
@@ -234,7 +226,7 @@ function VulnsPage() {
           {error ? (
             <div className="p-6 text-sm text-danger">{error}</div>
           ) : (
-            <table className="w-full min-w-[1200px] text-sm">
+            <table className="w-full min-w-[900px] text-sm">
               <thead className="bg-foreground/5 text-left text-[11px] uppercase tracking-widest text-muted-foreground">
                 <tr>
                   {[
@@ -243,11 +235,8 @@ function VulnsPage() {
                     "EPSS",
                     "AI Risk",
                     "Severity",
-                    "Exploit",
                     "Asset",
-                    "Vendor / Product",
-                    "Installed → Fixed",
-                    "Status",
+                    "Product / Version",
                   ].map((c) => (
                     <th key={c} className="px-4 py-3 font-semibold">
                       {c}
@@ -257,15 +246,14 @@ function VulnsPage() {
               </thead>
               <tbody>
                 {rows.map((v) => {
-                  const asset = ASSETS.find((a) => a.id === v.assetId || a.id === v.asset_id);
+                  const asset = v.asset_id != null ? assetsById[v.asset_id] : undefined;
                   const cve = v.cve_id ?? v.cve ?? "N/A";
-                  const cvss = Number(v.cvss_score ?? 0);
-                  const severity = v.severity ?? "Low";
-                  const status = v.status ?? "Open";
-                  const vendor = v.vendor ?? "Unknown";
-                  const product = v.product ?? v.version ?? "Unknown";
+                  const cvss = Number(v.cvss_score ?? v.cvss ?? 0);
+                  const severity = v.severity ?? "LOW";
+                  const product = v.product ?? "Unknown";
+                  const version = v.version ?? "";
                   const epss = v.epss != null ? Number(v.epss).toFixed(3) : "N/A";
-                  const exploitStatus = v.exploitStatus ?? "N/A";
+                  const aiRisk = Math.round(v.ai_risk_score ?? 0);
                   return (
                     <tr
                       key={v.id ?? cve}
@@ -276,46 +264,17 @@ function VulnsPage() {
                       <td className="px-4 py-3 font-mono">{cvss.toFixed(1)}</td>
                       <td className="px-4 py-3 font-mono text-muted-foreground">{epss}</td>
                       <td className="px-4 py-3">
-                        <RiskBar score={Math.min(100, Math.max(0, Math.round(cvss * 8)))} />
+                        <RiskBar score={aiRisk} />
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={riskTone(severity)}>{severity}</Badge>
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          tone={
-                            exploitStatus === "Weaponized"
-                              ? "danger"
-                              : exploitStatus === "PoC"
-                                ? "warning"
-                                : "default"
-                          }
-                        >
-                          {exploitStatus}
-                        </Badge>
+                      <td className="px-4 py-3 font-medium">
+                        {asset?.hostname || asset?.ip_address || v.asset_id}
                       </td>
-                      <td className="px-4 py-3 font-medium">{asset?.hostname ?? v.asset_id}</td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {vendor} · {product}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">
-                        <span className="text-danger">N/A</span> →{" "}
-                        <span className="text-success">N/A</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          tone={
-                            status === "Verified"
-                              ? "success"
-                              : status === "Fixed"
-                                ? "info"
-                                : status === "In Progress"
-                                  ? "warning"
-                                  : "danger"
-                          }
-                        >
-                          {status}
-                        </Badge>
+                        {product}
+                        {version ? ` · ${version}` : ""}
                       </td>
                     </tr>
                   );
@@ -347,7 +306,13 @@ function VulnsPage() {
       </Card>
 
       <AnimatePresence>
-        {selected && <VulnDrawer v={selected} onClose={() => setSelected(null)} />}
+        {selected && (
+          <VulnDrawer
+            v={selected}
+            asset={selected.asset_id != null ? assetsById[selected.asset_id] : undefined}
+            onClose={() => setSelected(null)}
+          />
+        )}
       </AnimatePresence>
     </div>
   );
@@ -372,31 +337,25 @@ function RiskBar({ score }: { score: number }) {
   );
 }
 
-function VulnDrawer({ v, onClose }: { v: VulnerabilitySummary; onClose: () => void }) {
-  const asset = ASSETS.find((a) => a.id === v.assetId || a.id === v.asset_id);
+function VulnDrawer({
+  v,
+  asset,
+  onClose,
+}: {
+  v: VulnerabilitySummary;
+  asset?: AssetLookup;
+  onClose: () => void;
+}) {
   const cve = v.cve_id ?? v.cve ?? "N/A";
-  const cvss = Number(v.cvss_score ?? 0);
+  const cvss = Number(v.cvss_score ?? v.cvss ?? 0);
   const epss = v.epss != null ? Number(v.epss) : null;
-  const aiRisk = Number(v.aiRisk ?? Math.min(100, Math.round(cvss * 8)));
-  const severity = v.severity ?? "Low";
-  const status = v.status ?? "Open";
+  const aiRisk = Math.round(v.ai_risk_score ?? 0);
+  const severity = v.severity ?? "LOW";
   const published = v.published_date ?? v.published ?? "Unknown";
-  const lastDetected = v.lastDetected ?? "Unknown";
   const description = v.description ?? "No description available.";
-  const plainEnglish = v.plainEnglish ?? "No additional context available.";
-  const whyDangerous = v.whyDangerous ?? "No additional context available.";
-  const businessImpact = v.businessImpact ?? "No additional context available.";
   const references =
-    Array.isArray(v.references) && v.references.length > 0
-      ? v.references
-      : cve !== "N/A"
-        ? [{ label: "NVD", url: `https://nvd.nist.gov/vuln/detail/${cve}` }]
-        : [];
-  const patchUrl = v.patchUrl ?? (cve !== "N/A" ? `https://nvd.nist.gov/vuln/detail/${cve}` : "#");
-  const installedVersion = v.installedVersion ?? "N/A";
-  const fixedVersion = v.fixedVersion ?? "N/A";
-  const exploitAvailable = Boolean(v.exploitAvailable || v.exploitStatus);
-  const exploitStatus = v.exploitStatus ?? "Unknown";
+    cve !== "N/A" ? [{ label: "NVD", url: `https://nvd.nist.gov/vuln/detail/${cve}` }] : [];
+
   return (
     <>
       <motion.div
@@ -418,7 +377,6 @@ function VulnDrawer({ v, onClose }: { v: VulnerabilitySummary; onClose: () => vo
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm text-primary">{cve}</span>
               <Badge tone={riskTone(severity)}>{severity}</Badge>
-              {exploitAvailable && <Badge tone="danger">{exploitStatus}</Badge>}
             </div>
             <div className="mt-1 text-base font-semibold">{description}</div>
           </div>
@@ -437,55 +395,19 @@ function VulnDrawer({ v, onClose }: { v: VulnerabilitySummary; onClose: () => vo
             <Metric label="AI Risk" value={String(aiRisk)} tone="primary" />
           </div>
 
-          <Section title="Plain-English explanation">{plainEnglish}</Section>
-          <Section title="Why this is dangerous">{whyDangerous}</Section>
-          <Section title="Business impact">{businessImpact}</Section>
-
-          <Section title="Composite AI risk explanation">
-            The composite score of <b>{aiRisk}</b> blends CVSS severity ({cvss}), EPSS exploitation
-            probability ({(epss * 100).toFixed(1)}%), asset importance ({asset?.type ?? "n/a"}),
-            public exposure and live threat intelligence.{" "}
-            {exploitAvailable
-              ? "Active exploitation observed in the wild — prioritised."
-              : "No public exploit yet; deprioritised slightly."}
+          <Section title="How this score was calculated">
+            The AI risk score of <b>{aiRisk}</b> comes from a model trained on real NVD/EPSS data,
+            combining CVSS severity ({cvss.toFixed(1)}/10)
+            {epss != null ? `, EPSS exploitation probability (${(epss * 100).toFixed(1)}%)` : ""}, and
+            the reported severity ({severity}).
           </Section>
 
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <KV k="CWE" v={v.cwe ?? "N/A"} />
-            <KV k="Attack Vector" v={v.attackVector ?? "N/A"} />
-            <KV k="Vendor" v={v.vendor ?? "Unknown"} />
-            <KV k="Product" v={v.product ?? v.version ?? "Unknown"} />
-            <KV
-              k="Installed"
-              v={<span className="text-danger font-mono">{installedVersion}</span>}
-            />
-            <KV k="Fixed in" v={<span className="text-success font-mono">{fixedVersion}</span>} />
+            <KV k="Product" v={v.product ?? "Unknown"} />
+            <KV k="Version" v={v.version ?? "Unknown"} />
+            <KV k="Asset" v={asset?.hostname || asset?.ip_address || v.asset_id || "Unknown"} />
             <KV k="Published" v={published} />
-            <KV k="Last Detected" v={lastDetected} />
           </div>
-
-          <Section title="Timeline">
-            <ol className="relative ml-2 space-y-3 border-l border-border pl-4 text-sm">
-              <li>
-                <span className="text-xs text-muted-foreground">{published}</span>
-                <div>CVE published by NVD</div>
-              </li>
-              <li>
-                <span className="text-xs text-muted-foreground">~2 weeks later</span>
-                <div>Vendor advisory & patch released</div>
-              </li>
-              <li>
-                <span className="text-xs text-muted-foreground">{lastDetected}</span>
-                <div>Detected by Scanvas on {asset?.hostname}</div>
-              </li>
-              {exploitAvailable && (
-                <li>
-                  <span className="text-xs text-muted-foreground">Recent</span>
-                  <div className="text-danger">Exploit marked {exploitStatus} by threat feed</div>
-                </li>
-              )}
-            </ol>
-          </Section>
 
           <Section title="References">
             <div className="flex flex-wrap gap-2">
@@ -500,14 +422,6 @@ function VulnDrawer({ v, onClose }: { v: VulnerabilitySummary; onClose: () => vo
                   <ExternalLink className="h-3 w-3" /> {r.label}
                 </a>
               ))}
-              <a
-                href={patchUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-foreground/5 px-2.5 py-1.5 text-xs hover:bg-foreground/10"
-              >
-                <FileText className="h-3 w-3" /> Vendor Advisory
-              </a>
             </div>
           </Section>
         </div>

@@ -1,8 +1,6 @@
 from sqlalchemy.orm import Session
 
 from app.models.asset import Asset
-from app.models.port import Port
-from app.models.vulnerability import Vulnerability
 
 
 def get_asset_details(db: Session, asset_id: int):
@@ -20,17 +18,12 @@ def get_asset_details(db: Session, asset_id: int):
     if not asset:
         return None
 
-    ports = (
-        db.query(Port)
-        .filter(Port.asset_id == asset.id)
-        .all()
-    )
+    ports = asset.ports
 
-    vulnerabilities = (
-        db.query(Vulnerability)
-        .filter(Vulnerability.asset_id == asset.id)
-        .order_by(Vulnerability.cvss_score.desc())
-        .all()
+    vulnerabilities = sorted(
+        asset.vulnerabilities,
+        key=lambda vuln: vuln.cvss_score or 0,
+        reverse=True,
     )
 
 

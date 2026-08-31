@@ -1,7 +1,11 @@
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
+
+logger = logging.getLogger(__name__)
 
 
 def determine_risk_level(score: float):
@@ -156,9 +160,7 @@ def calculate_asset_risk(asset_id: int, db: Session):
 
     db.commit()
 
-    print("----------------------------------")
-    print("Risk Updated")
-    print("Asset:", asset.hostname)
-    print("Score:", asset.risk_score)
-    print("Level:", asset.risk_level)
-    print("----------------------------------")
+    logger.info(
+        "Risk updated for asset %s: score=%s level=%s",
+        asset.hostname, asset.risk_score, asset.risk_level
+    )

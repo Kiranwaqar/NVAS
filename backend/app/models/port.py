@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy.orm import relationship
 from app.database.base import Base
 
 class Port(Base):
@@ -9,3 +10,6 @@ class Port(Base):
     port_number = Column(Integer)
     service = Column(String)
     state = Column(String)
+
+    asset = relationship("Asset", back_populates="ports")
+    vulnerabilities = relationship("Vulnerability", back_populates="port")

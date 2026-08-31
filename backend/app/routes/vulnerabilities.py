@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.vulnerability import Vulnerability
 from app.services.auth import get_current_user
+from app.schemas.vulnerability import VulnerabilityListResponse
 
 from app.services.vulnerability_details_service import (
     get_vulnerability_details
@@ -16,7 +17,7 @@ router = APIRouter(
 )
 
 
-@router.get("/")
+@router.get("/", response_model=VulnerabilityListResponse)
 def get_all_vulnerabilities(
     severity: str = Query(None),
     asset_id: int | None = Query(None),

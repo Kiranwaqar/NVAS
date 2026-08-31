@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float
+from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database.base import Base
 
@@ -27,3 +28,6 @@ class Asset(Base):
     risk_score = Column(Float, default=0.0)
 
     risk_level = Column(String, default="LOW")
+
+    ports = relationship("Port", back_populates="asset", cascade="all, delete-orphan")
+    vulnerabilities = relationship("Vulnerability", back_populates="asset", cascade="all, delete-orphan")

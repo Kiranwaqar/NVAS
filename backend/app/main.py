@@ -32,6 +32,7 @@ from app.routes import vulnerabilities
 from app.routes.asset_details import router as asset_details_router
 from app.routes.ai_risk import router as ai_risk_router
 from app.routes.scheduled_scans import router as scheduled_scans_router
+from app.routes.search import router as search_router
 from app.services.scheduler_service import start_scheduler
 
 cors_origins = [
@@ -63,6 +64,7 @@ app.include_router(dashboard_router)
 app.include_router(asset_details_router)
 app.include_router(ai_risk_router)
 app.include_router(scheduled_scans_router)
+app.include_router(search_router)
 
 
 @app.on_event("startup")

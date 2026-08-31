@@ -162,7 +162,7 @@ The current suite covers public-registration policy, administrator authorization
 - Set all production environment variables in the hosting platform, never in Git.
 - Install Nmap in the backend container; the included Dockerfile does this.
 - Use PostgreSQL and managed backups in production.
-- Run schema migrations as part of deployment once migration tooling is introduced.
+- Run schema migrations as part of deployment: `cd backend && alembic upgrade head`.
 - Restrict `CORS_ORIGINS` to the deployed frontend URL.
 - Configure `ALLOWED_SCAN_NETWORKS` to only the organization-approved ranges.
 - Use a real task queue/worker for long-running production scans rather than relying on a single web-process worker.
@@ -179,17 +179,19 @@ The current suite covers public-registration policy, administrator authorization
 - Built the frontend foundation: authentication screens, application shell, dashboard, asset views, scan page, reports, and vulnerability views.
 - Added initial security hardening: administrator-only scans and asset deletion, authenticated data access, CORS configuration, scan-network allowlisting, scan-size limits, and focused security tests.
 - Removed generated build output and previously generated report files from source control.
+- Trained and served an AI risk-prediction model (real NVD/EPSS data, evaluated, `/ai/risk/*` endpoints) replacing the plan's original rule-based-only scoring.
+- Added scan modes (quick/standard/aggressive/stealth/udp), OS detection, NVD/EPSS result caching, scheduled recurring scans, and consistent structured logging to the scanner.
+- Wired the dashboard, risk, asset detail, analytics, vulnerabilities, and scan pages to live backend data.
+- Added SQLAlchemy relationships, Pydantic response models on the endpoints that previously returned raw ORM objects, a generic `/search` endpoint, and Alembic migrations (baselined against the existing database).
 
 ### Still to do before final submission
 
-1. Replace remaining frontend mock data with live dashboard, risk, remediation, notification, and threat-intelligence API data.
-2. Add Pydantic response models consistently across all endpoints and bring `API_documentation.md` in line with the actual API.
-3. Add structured application logging, improve API error messages, and remove remaining debug-style code.
-4. Add database migrations (for example, Alembic), seed/admin setup instructions, and production database backup guidance.
-5. Expand automated tests to cover authentication, API authorization, scanner failure handling, report generation, risk calculations, and frontend build/lint checks.
-6. Add CI to run backend tests and frontend lint/build checks on every push.
-7. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.
-8. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
+1. Wire the remaining fully-mock pages (network topology, notifications, remediation, settings, threat intel) to real APIs — these have no backend support yet, so this also means designing and building those endpoints.
+2. Add seed/admin setup instructions and production database backup guidance.
+3. Expand automated tests to cover authentication, API authorization, scanner failure handling, report generation, risk calculations, and the AI risk/caching/scheduling additions.
+4. Add CI to run backend tests and frontend lint/build checks on every push.
+5. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.
+6. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
 9. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
