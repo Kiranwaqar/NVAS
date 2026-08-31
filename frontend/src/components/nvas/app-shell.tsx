@@ -27,7 +27,7 @@ const NAV = [
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="relative min-h-screen bg-background text-foreground">
+    <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
       <div className="pointer-events-none fixed inset-0 cyber-grid opacity-40" />
       <div className="pointer-events-none fixed -top-40 left-1/3 h-[500px] w-[500px] rounded-full opacity-20 blur-[140px]" style={{ background: "var(--color-primary)" }} />
 
