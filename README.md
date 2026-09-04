@@ -4,6 +4,11 @@ NVAS (product name **Scanvas**) is a full-stack application for discovering auth
 
 > NVAS must only be used against systems and networks that you own or are explicitly authorized to assess. Scanning is disabled by default until authorized network ranges are configured.
 
+## Live deployment
+
+- **Frontend**: https://nvas.vercel.app
+- **Backend API**: https://nvas-1.onrender.com (interactive docs at [/docs](https://nvas-1.onrender.com/docs))
+
 ## What it does
 
 - Authenticates users with JWT access tokens and bcrypt password hashing.
