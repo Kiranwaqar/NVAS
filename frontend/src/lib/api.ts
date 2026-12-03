@@ -238,6 +238,36 @@ export const scheduledScansAPI = {
   remove: (id: number) => apiCall(`/scheduled-scans/${id}`, { method: "DELETE" }),
 };
 
+// Global search API (assets + vulnerabilities)
+export type SearchAsset = {
+  id: number;
+  ip_address: string;
+  hostname?: string | null;
+  os?: string | null;
+  vendor?: string | null;
+  risk_level?: string | null;
+};
+
+export type SearchVulnerability = {
+  id: number;
+  asset_id?: number | null;
+  cve_id?: string | null;
+  product?: string | null;
+  version?: string | null;
+  severity?: string | null;
+  cvss_score?: number | null;
+};
+
+export type SearchResults = {
+  assets: SearchAsset[];
+  vulnerabilities: SearchVulnerability[];
+};
+
+export const searchAPI = {
+  query: (q: string, limit = 5, signal?: AbortSignal): Promise<SearchResults> =>
+    apiCall(`/search?q=${encodeURIComponent(q)}&limit=${limit}`, { signal }),
+};
+
 // Reports API
 export const reportsAPI = {
   exportJSON: () =>

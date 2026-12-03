@@ -17,7 +17,7 @@ NVAS (product name **Scanvas**) is a full-stack application for discovering auth
 - Supports recurring **scheduled scans** on a configurable interval, run automatically by an in-process scheduler.
 - Looks up vulnerabilities using CPE information, NVD CVEs, CVSS, and EPSS data — with NVD/EPSS responses cached so repeat scans don't refetch data already known.
 - Scores each vulnerability with an **AI model** (Random Forest, trained on ~10,000 real NVD/EPSS records) alongside the existing rule-based per-asset risk score, and validates the model against CISA's real Known Exploited Vulnerabilities catalog.
-- Supports asset and vulnerability filtering, search, sorting, pagination, and detail views, plus a combined `/search` endpoint across assets and vulnerabilities.
+- Supports asset and vulnerability filtering, search, sorting, pagination, and detail views, plus a combined `/search` endpoint across assets and vulnerabilities that powers the search bar at the top of every page.
 - Exports asset and vulnerability reports as JSON, CSV, and PDF.
 - Provides a React/TanStack Start frontend for login, assets, scans, AI risk, analytics, dashboards, reports, and vulnerability views — all backed by real data (no mock/placeholder data remains anywhere in the app).
 
@@ -140,11 +140,21 @@ Public registration always creates the unprivileged `user` role. A user cannot c
 - `user`: can view authenticated application data.
 - `admin`: can start authorized scans, create/delete scheduled scans, delete assets, and export reports.
 
-There is no seed script yet. To promote the first administrator locally, update the row directly, e.g. against SQLite:
+Set up the first administrator with the admin script. Run it from the `backend` folder; it uses the database in `DATABASE_URL`. In production, run it from the Render service's **Shell** tab.
 
 ```powershell
-python -c "import sqlite3; c = sqlite3.connect('test.db'); c.execute(\"UPDATE users SET role='admin' WHERE username='youruser'\"); c.commit()"
+cd backend
+# Promote someone who already registered through the website
+python -m app.create_admin youruser
+
+# Or create a new admin account directly (the password is prompted and never echoed)
+python -m app.create_admin youruser --email you@example.com --full-name "Your Name"
+
+# Remove admin rights again
+python -m app.create_admin youruser --demote
 ```
+
+New accounts follow the same rules as public registration (passwords of at least 12 characters). For non-interactive use, provide the password in the `NVAS_ADMIN_PASSWORD` environment variable.
 
 Do not expose an unauthenticated role-management endpoint.
 
@@ -191,10 +201,10 @@ Backend tests are under `backend/tests`.
 
 ```powershell
 cd backend
-python -m pytest tests -q
+python -m pytest -q
 ```
 
-The current suite (11 tests) covers public-registration policy, administrator authorization, authorized scan ranges, CIDR limits, and hostname resolution safeguards. It does not yet cover the scanner, risk calculation, the AI model, caching, or scheduling — see "Still to do" below.
+The current suite (23 tests) covers public-registration policy, administrator authorization, the admin setup script, global search, authorized scan ranges, CIDR limits, and hostname resolution safeguards. It does not yet cover the scanner, risk calculation, the AI model, caching, or scheduling — see "Still to do" below.
 
 ## Deployment notes
 
@@ -225,7 +235,7 @@ The current suite (11 tests) covers public-registration policy, administrator au
 ### Still to do before final submission
 
 1. Build backend support for network topology, notifications, remediation, and settings — currently removed from the frontend entirely since no API exists for them.
-2. Add a seed/admin-setup script (currently a manual database update) and production database backup guidance.
+2. Add production database backup guidance. (The admin-setup script is done: `python -m app.create_admin`.)
 3. Expand automated tests to cover the scanner, risk calculation, the AI model, NVD/EPSS caching, and scheduled scans — none of this session's additions have test coverage yet.
 4. Add CI to run backend tests and frontend build/type checks on every push.
 5. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.

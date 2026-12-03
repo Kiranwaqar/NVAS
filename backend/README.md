@@ -1,344 +1,102 @@
 # NVAS Backend
 
-## Network Vulnerability Assessment System (NVAS)
+FastAPI service for the Network Vulnerability Assessment System (NVAS / Scanvas). It runs authorized Nmap scans, stores the assets and open ports it finds, looks up their known vulnerabilities (NVD CVEs, CVSS, EPSS), scores risk with a rule-based model and a trained AI model, and exports reports.
 
-NVAS is a backend system built for network asset discovery, vulnerability assessment, and reporting. It scans target networks, identifies hosts, detects open ports/services, stores asset data, and generates security reports.
+This file covers working on the backend. For the whole project (architecture, frontend, deployment, project status), see the [main README](../README.md). For every endpoint, see [API_documentation.md](../API_documentation.md) or the live `/docs` page.
 
-This project is developed as part of the internship project.
+- **Production API:** https://nvas-1.onrender.com (interactive docs at `/docs`)
+- **Hosting:** Render, as a Docker web service built from this folder's `Dockerfile`, which installs Nmap
 
----
+> The free Render instance sleeps after about 15 minutes without traffic. The first request after that can take 1–2 minutes while it starts.
 
-## Features
+## Tech stack
 
-### Authentication
+- FastAPI and Uvicorn
+- SQLAlchemy, with Alembic migrations: PostgreSQL in production, SQLite for local development
+- Nmap through `python-nmap`
+- JWT authentication (`python-jose`) and bcrypt password hashing (`passlib`)
+- APScheduler for recurring scheduled scans
+- scikit-learn for the AI risk model, which is trained offline and loaded at runtime
+- ReportLab for PDF reports
 
-* User registration
-* User login
-* JWT token-based authentication
-* Protected API routes
-
-### Network Scanning
-
-* Scan single IPs
-* Scan subnets
-* Discover live hosts
-* Detect open ports
-* Detect running services
-* OS detection
-* Vendor detection
-
-### Asset Management
-
-* Store scanned assets
-* View all assets
-* View asset by ID
-* Search assets
-* Filter assets
-* Delete assets
-
-### Analytics
-
-* Asset summary
-* Network summary
-* Scan history
-* Scan status
-
-### Reporting
-
-* Export JSON reports
-* Export CSV reports
-* Export PDF reports
-
-### Deployment
-
-* Render cloud deployment
-* Supabase PostgreSQL integration
-
----
-
-## Tech Stack
-
-* FastAPI
-* SQLAlchemy
-* PostgreSQL (Supabase)
-* Nmap
-* JWT Authentication
-* Render Deployment
-* ReportLab (PDF generation)
-* Pandas (CSV generation)
-
----
-
-## Project Structure
+## Project structure
 
 ```text
 backend/
-│── app/
-│   ├── main.py
-│   ├── database.py
-│   ├── models/
-│   │   ├── user.py
-│   │   ├── asset.py
-│   │   ├── port.py
-│   │   ├── scan_history.py
-│   │
-│   ├── routes/
-│   │   ├── auth.py
-│   │   ├── scan.py
-│   │   ├── assets.py
-│   │   ├── reports.py
-│   │
-│   ├── services/
-│   │   ├── auth.py
-│   │   ├── scanner.py
-│   │   ├── reports.py
-│   │
-│   ├── schemas/
-│   ├── utils/
-│
-│── requirements.txt
-│── Dockerfile
-│── build.sh
-│── .env
-│── README.md
+├── app/
+│   ├── main.py             App setup: CORS, routers, table creation, scheduler start
+│   ├── create_admin.py     CLI for creating or promoting administrators
+│   ├── database/           Engine, session and declarative base
+│   ├── models/             SQLAlchemy models: user, asset, port, vulnerability,
+│   │                       scan_log, scheduled_scan, cpe_cache
+│   ├── schemas/            Pydantic request/response models
+│   ├── routes/             API endpoints: auth, scan, assets, asset_details,
+│   │                       vulnerabilities, ai_risk, dashboard, search, reports,
+│   │                       scan_logs, scheduled_scans
+│   ├── services/           Business logic: scanner, validator (scan allowlist),
+│   │                       vulnerability + risk services, AI risk, scheduler,
+│   │                       rate limiting, auth
+│   └── ml/                 AI model: data collection, training script, risk_model.pkl
+├── alembic/                Database migrations
+├── tests/                  Unit tests (pytest)
+├── Dockerfile              Production image (Python 3.12 + Nmap)
+├── pytest.ini
+└── requirements.txt
 ```
 
----
+## Running locally
 
-## Installation
+Requires Python 3.11+ and Nmap on your `PATH`.
 
-Clone repository:
-
-```bash
-git clone https://github.com/Kiranwaqar/NVAS.git
-cd NVAS/backend
-```
-
-Create virtual environment:
-
-```bash
-python -m venv venv
-```
-
-Activate virtual environment:
-
-Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-Linux/macOS:
-
-```bash
-source venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+Copy-Item .env.example .env           # then edit .env
+uvicorn app.main:app --reload --port 8000
 ```
 
----
+Open http://127.0.0.1:8000/docs.
 
-## Environment Variables
+### Environment variables (`.env`)
 
-Create `.env` file:
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | e.g. `sqlite:///./test.db` locally, or a PostgreSQL URL |
+| `SECRET_KEY` | Long random string used to sign login tokens. Never commit it. |
+| `CORS_ORIGINS` | Comma-separated frontend URLs allowed to call the API, e.g. `http://localhost:8080` |
+| `ALLOWED_SCAN_NETWORKS` | Comma-separated CIDR ranges you are authorized to scan. Scanning is refused outside these. |
+| `MAX_SCAN_HOSTS` | Largest number of addresses allowed in one scan (default `256`) |
 
-```env
-DATABASE_URL=your_database_url
-SECRET_KEY=your_secret_key
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
+Tables are created automatically on startup. To apply migrations to an existing database, run `alembic upgrade head`.
+
+## First administrator
+
+Public registration always creates a normal `user`. Only admins can start scans, manage scheduled scans, delete assets and export reports. To set up an admin:
+
+```powershell
+python -m app.create_admin alice                              # promote an existing user
+python -m app.create_admin alice --email alice@example.com    # create a new admin (password prompted)
+python -m app.create_admin alice --demote                     # remove admin rights
 ```
 
----
+In production, run these commands from the Render service's **Shell** tab.
 
-## Database Setup
+## Tests
 
-Run database initialization:
-
-```bash
-python init_db.py
+```powershell
+cd backend
+pytest -q
 ```
 
----
+The tests use an in-memory SQLite database and don't need Nmap or network access. They cover registration and admin policy, the admin script, search, and the scan-target allowlist.
 
-## Run Locally
+## Team
 
-Start server:
+- **Kiran Waqar:** backend core, scanning engine, authentication, deployment
+- **Sana Amin:** vulnerability intelligence, risk scoring, analytics and report APIs
+- **Maryam Sheraz:** frontend pages and backend integration
+- **Shamaiem:** AI risk model, scanner improvements, frontend integration
 
-```bash
-uvicorn app.main:app --reload
-```
-
-Local API:
-
-```text
-http://127.0.0.1:8000
-```
-
-Swagger Docs:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
----
-
-## Deployment
-
-Production URL:
-
-```text
-https://nvas-1.onrender.com
-```
-
-Production API Docs:
-
-```text
-https://nvas-1.onrender.com/docs
-```
-
-OpenAPI Schema:
-
-```text
-https://nvas-1.onrender.com/openapi.json
-```
-
----
-
-## Authentication Flow
-
-### Register User
-
-POST `/register`
-
-Parameters:
-
-* username
-* email
-* password
-
----
-
-### Login User
-
-POST `/login`
-
-Returns:
-
-* access_token
-* token_type
-
-Use token for protected routes.
-
-Authorization header:
-
-```text
-Bearer <your_token>
-```
-
----
-
-## Main API Endpoints
-
-### Authentication
-
-```text
-POST /register
-POST /login
-```
-
-### Scanning
-
-```text
-POST /scan/{target}
-GET /scan-history
-GET /scan-status/{scan_id}
-```
-
-### Assets
-
-```text
-GET /assets
-GET /assets/{asset_id}
-DELETE /assets/{asset_id}
-GET /assets/search/{keyword}
-GET /assets-summary
-GET /network-summary
-GET /assets/{asset_id}/ports
-```
-
-### Reports
-
-```text
-GET /reports/json
-GET /reports/csv
-GET /reports/pdf
-```
-
----
-
-## Security Features
-
-* JWT authentication
-* Password hashing using bcrypt
-* Protected API routes
-* Restricted internal network scanning prevention
-* Input validation
-* Safe scan target filtering
-
----
-
-## Team Roles
-
-### Member 1 (Backend Core)
-
-* FastAPI backend development
-* Database setup
-* Authentication
-* Scanning engine
-* Asset APIs
-* Reports APIs
-* Deployment
-
-### Member 2
-
-* Frontend development
-
-### Member 3
-
-* Analytics & data visualization
-
-### Member 4
-
-* UI integration & dashboard design
-
----
-
-## Current Status
-
-Backend core development is complete.
-
-Completed:
-
-* Authentication
-* Scanning
-* Asset management
-* Reporting
-* Deployment
-
-Pending:
-
-* Frontend integration
-* Analytics dashboard
-* Final testing
-
----
-
-## Author
-
-GitHub:
-https://github.com/Kiranwaqar
+GitHub: https://github.com/Kiranwaqar

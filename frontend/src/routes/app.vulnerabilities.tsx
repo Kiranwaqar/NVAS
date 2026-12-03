@@ -18,7 +18,13 @@ import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
 import { aiRiskAPI, assetsAPI } from "@/lib/api";
 
+type VulnsSearch = { q?: string };
+
 export const Route = createFileRoute("/app/vulnerabilities")({
+  // Lets the global search bar link here pre-filtered, e.g. ?q=CVE-2021-44228
+  validateSearch: (search: Record<string, unknown>): VulnsSearch => ({
+    q: typeof search.q === "string" && search.q ? search.q : undefined,
+  }),
   head: () => ({ meta: [{ title: "Vulnerabilities · Scanvas" }] }),
   component: VulnsPage,
 });
@@ -46,7 +52,14 @@ interface AssetLookup {
 }
 
 function VulnsPage() {
-  const [q, setQ] = useState("");
+  const { q: initialQuery } = Route.useSearch();
+  const [q, setQ] = useState(initialQuery ?? "");
+
+  // Re-apply when navigating here again from the global search with a new term.
+  useEffect(() => {
+    setQ(initialQuery ?? "");
+    setPage(1);
+  }, [initialQuery]);
   const [sev, setSev] = useState<string>("All");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<VulnerabilitySummary | null>(null);

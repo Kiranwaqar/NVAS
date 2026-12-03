@@ -1,16 +1,17 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Radar, ServerCog, FileBarChart2, LineChart,
-  Settings, User, LogOut, Search, Shield, HelpCircle, Sun, Moon, Menu,
-  ShieldAlert, Brain,
+  Settings, User, LogOut, Search, Sun, Moon, Menu,
+  ShieldAlert, Brain, Loader2,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Badge, riskTone } from "@/components/nvas/ui";
 import logo from "@/images/logo.svg";
-import { getStoredUser, StoredUser } from "@/lib/api";
+import { getStoredUser, searchAPI, StoredUser, type SearchResults } from "@/lib/api";
 
 const NAV = [
   { to: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -119,13 +120,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu}>
         <Menu className="h-5 w-5" />
       </Button>
-      <div className="relative max-w-md flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          placeholder="Search assets, vulnerabilities, reports..."
-          className="h-10 w-full rounded-xl border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none transition focus:border-primary/60 focus:bg-muted/60"
-        />
-      </div>
+      <GlobalSearch />
       <div className="ml-auto flex items-center gap-2">
         <Button variant="ghost" size="icon" onClick={toggle}>
           {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -141,6 +136,197 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </div>
       </div>
     </header>
+  );
+}
+
+type SearchItem =
+  | { kind: "asset"; id: number; title: string; subtitle: string; badge?: string | null }
+  | { kind: "vuln"; id: number; cve: string; title: string; subtitle: string; badge?: string | null };
+
+const MIN_QUERY_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 300;
+
+function toItems(results: SearchResults): SearchItem[] {
+  const assets: SearchItem[] = results.assets.map((a) => ({
+    kind: "asset",
+    id: a.id,
+    title: a.hostname || a.ip_address,
+    subtitle: [a.hostname ? a.ip_address : null, a.os, a.vendor].filter(Boolean).join(" · "),
+    badge: a.risk_level,
+  }));
+  const vulns: SearchItem[] = results.vulnerabilities.map((v) => ({
+    kind: "vuln",
+    id: v.id,
+    cve: v.cve_id ?? "",
+    title: v.cve_id || "Unknown CVE",
+    subtitle: [v.product, v.version, v.cvss_score != null ? `CVSS ${v.cvss_score}` : null]
+      .filter(Boolean)
+      .join(" · "),
+    badge: v.severity,
+  }));
+  return [...assets, ...vulns];
+}
+
+function GlobalSearch() {
+  const navigate = useNavigate();
+  const [term, setTerm] = useState("");
+  const [items, setItems] = useState<SearchItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const query = term.trim();
+
+  // Debounced fetch; aborts the previous request so stale results never win.
+  useEffect(() => {
+    if (query.length < MIN_QUERY_LENGTH) {
+      setItems([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAPI.query(query, 5, controller.signal);
+        setItems(toItems(results));
+        setError(null);
+        setActive(0);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setItems([]);
+        setError(err instanceof Error ? err.message : "Search failed");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  // Close when clicking anywhere outside the search box.
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  const go = (item: SearchItem) => {
+    setOpen(false);
+    setTerm("");
+    if (item.kind === "asset") {
+      navigate({ to: "/app/assets/$id", params: { id: String(item.id) } });
+    } else {
+      navigate({ to: "/app/vulnerabilities", search: { q: item.cve || undefined } });
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (!items.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i + 1) % items.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => (i - 1 + items.length) % items.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(items[active] ?? items[0]);
+    }
+  };
+
+  const showPanel = open && query.length >= MIN_QUERY_LENGTH;
+  const assetItems = items.filter((i) => i.kind === "asset");
+  const vulnItems = items.filter((i) => i.kind === "vuln");
+
+  const renderItem = (item: SearchItem) => {
+    const index = items.indexOf(item);
+    return (
+      <li key={`${item.kind}-${item.id}`} role="option" aria-selected={index === active}>
+        <button
+          type="button"
+          onMouseEnter={() => setActive(index)}
+          onClick={() => go(item)}
+          className={cn(
+            "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm",
+            index === active ? "bg-muted" : "hover:bg-muted/60",
+          )}
+        >
+          <span className="min-w-0">
+            <span className="block truncate font-medium">{item.title}</span>
+            {item.subtitle && (
+              <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>
+            )}
+          </span>
+          {item.badge && <Badge tone={riskTone(item.badge)}>{item.badge}</Badge>}
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div ref={containerRef} className="relative max-w-md flex-1">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        value={term}
+        onChange={(e) => {
+          setTerm(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+        placeholder="Search assets and vulnerabilities..."
+        aria-label="Search assets and vulnerabilities"
+        role="combobox"
+        aria-expanded={showPanel}
+        aria-controls="global-search-results"
+        className="h-10 w-full rounded-xl border border-input bg-muted/40 pl-10 pr-10 text-sm outline-none transition focus:border-primary/60 focus:bg-muted/60"
+      />
+      {loading && (
+        <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+      )}
+      {showPanel && (
+        <div
+          id="global-search-results"
+          className="absolute left-0 right-0 top-12 z-50 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-background p-2 shadow-xl"
+        >
+          {error ? (
+            <p className="px-3 py-2 text-sm text-danger">{error}</p>
+          ) : !loading && items.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">No matches for “{query}”.</p>
+          ) : (
+            <ul role="listbox">
+              {assetItems.length > 0 && (
+                <li className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Assets
+                </li>
+              )}
+              {assetItems.map(renderItem)}
+              {vulnItems.length > 0 && (
+                <li className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Vulnerabilities
+                </li>
+              )}
+              {vulnItems.map(renderItem)}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -12,10 +12,15 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.get("/search")
-def search(q: str = Query(..., min_length=1), db: Session = Depends(get_db)):
+def search(
+    q: str = Query(..., min_length=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
     """
     Searches assets (IP, hostname, vendor, OS) and vulnerabilities
-    (CVE ID, product) for a keyword.
+    (CVE ID, product) for a keyword. Returns at most `limit` results
+    of each kind.
     """
 
     keyword = f"%{q}%"
@@ -28,6 +33,8 @@ def search(q: str = Query(..., min_length=1), db: Session = Depends(get_db)):
             | Asset.vendor.ilike(keyword)
             | Asset.os.ilike(keyword)
         )
+        .order_by(Asset.id)
+        .limit(limit)
         .all()
     )
 
@@ -37,6 +44,8 @@ def search(q: str = Query(..., min_length=1), db: Session = Depends(get_db)):
             Vulnerability.cve_id.ilike(keyword)
             | Vulnerability.product.ilike(keyword)
         )
+        .order_by(Vulnerability.cvss_score.desc().nulls_last(), Vulnerability.id)
+        .limit(limit)
         .all()
     )
 
