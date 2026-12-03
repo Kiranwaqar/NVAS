@@ -53,6 +53,7 @@ NVAS/
 |  |- app/ml/               AI risk model: data collection, training script, and trained artifacts
 |  |- alembic/               Database migrations
 |  `- tests/                Focused backend tests
+|- lab/                     Docker practice network of vulnerable servers for end-to-end testing
 |- frontend/                React/TanStack Start application
 |  `- src/routes/           Application pages
 |- API_documentation.md     Endpoint reference
@@ -204,7 +205,9 @@ cd backend
 python -m pytest -q
 ```
 
-The suite (103 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
+For end-to-end testing without scanning a real network, [lab/](lab/README.md) has a Docker practice network of deliberately outdated servers, and a checklist covering every feature.
+
+The unit test suite (110 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
 
 - **Scanner:** asset/port discovery, scan modes, re-scans replacing old ports and vulnerabilities, failed scans
 - **Risk scoring:** the rule-based formula, its thresholds and limits
@@ -250,12 +253,12 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (90 in total).
 4. ~~Add CI~~ Done: GitHub Actions runs backend tests and the frontend type-check and build. Still to do: fix the existing frontend lint errors (`npx eslint .` reports 20), then add lint to CI.
 5. ~~Improve the PDF report~~ Done: scan metadata, executive summary and key findings, severity and risk charts, ranked tables, timestamps, and page numbers.
-6. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
+6. End-to-end testing: **in progress.** The [practice lab](lab/README.md) and [checklist](lab/E2E_CHECKLIST.md) are ready. A first dry run found and fixed two vulnerability-lookup bugs (only 5 oldest CVEs fetched; nginx never matched). One known limitation is open: services outside Nmap's top 1,000 ports (e.g. Redis on 6379) aren't detected. Still to do: complete the full checklist.
 7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
 
-Run an end-to-end test on an authorized network (item 6), then prepare the submission material (item 7). Keep CI green: add tests alongside new features.
+Complete the end-to-end checklist in the practice lab (item 6), then prepare the submission material (item 7). Keep CI green: add tests alongside new features.
 
 ## License
 

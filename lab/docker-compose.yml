@@ -1,0 +1,74 @@
+# NVAS practice lab: a private network of deliberately outdated servers
+# for end-to-end testing. Everything runs inside Docker on your own machine;
+# the lab network (172.30.0.0/24) is not reachable from anywhere else, and
+# the backend here is only allowed to scan that range.
+#
+#   cd lab
+#   docker compose up -d --build      # start (first run downloads images)
+#   docker compose down -v            # stop and delete everything
+#
+# See lab/README.md for the full walkthrough.
+
+name: nvas-lab
+
+networks:
+  lab:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  nvas-data:
+
+services:
+  # ---------------------------------------------------------------- scanner
+  backend:
+    build: ../backend
+    ports:
+      - "127.0.0.1:8000:10000" # API on http://localhost:8000 (this machine only)
+    environment:
+      DATABASE_URL: sqlite:////data/nvas-lab.db
+      SECRET_KEY: lab-only-secret-do-not-use-in-production
+      CORS_ORIGINS: http://localhost:8080
+      ALLOWED_SCAN_NETWORKS: 172.30.0.0/24
+      MAX_SCAN_HOSTS: "256"
+    volumes:
+      - nvas-data:/data
+    networks:
+      lab:
+        ipv4_address: 172.30.0.5
+
+  # ---------------------------------------------------------------- targets
+  # Apache 2.4.49: path traversal / RCE (CVE-2021-41773, CVE-2021-42013).
+  web-apache:
+    image: httpd:2.4.49
+    hostname: web-apache
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+
+  # nginx 1.18.0: several known CVEs (e.g. CVE-2021-23017).
+  web-nginx:
+    image: nginx:1.18.0
+    hostname: web-nginx
+    networks:
+      lab:
+        ipv4_address: 172.30.0.11
+
+  # Redis 5.0.7, no password: known CVEs and an unauthenticated service.
+  cache-redis:
+    image: redis:5.0.7
+    hostname: cache-redis
+    networks:
+      lab:
+        ipv4_address: 172.30.0.12
+
+  # A host with no open ports: should come out as LOW risk.
+  quiet-host:
+    image: alpine:3.20
+    hostname: quiet-host
+    command: ["sleep", "infinity"]
+    networks:
+      lab:
+        ipv4_address: 172.30.0.13
