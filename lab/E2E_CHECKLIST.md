@@ -38,7 +38,7 @@ Tester: ____________  Date: ____________  Commit: ____________
 | C5 | `quiet-host` (172.30.0.13) | No open ports, LOW risk | | |
 | C6 | Vulnerabilities page: filter by severity CRITICAL | Only critical items shown | | |
 | C7 | Vulnerabilities page: search `2021-41773` | Matching CVE shown | | |
-| C8 | Redis (172.30.0.12) | Known limitation: no open ports shown, because 6379 is outside the top-1,000 ports scanned. Record it as an issue | | |
+| C8 | Redis (172.30.0.12) | Port 6379 open, service Redis 5.0.7 (this was missed before the extra-ports fix) | | |
 
 ## D. Search, dashboard, AI risk, analytics
 
@@ -85,5 +85,5 @@ The first three rows come from the dry run on 2026-12-03, before this checklist 
 |---|---|---|---|---|
 | 1 | C3 | Apache 2.4.49 got 5 CVEs from 2007–2011 and none of its critical 2021 CVEs: NVD was asked for only 5 results, and returns the oldest first | High | Fixed (fetch all results, with paging) |
 | 2 | C4b | nginx got 0 CVEs: Nmap reports vendor `igor_sysoev`, which NVD renamed to `f5` | High | Fixed (vendor alias) |
-| 3 | C8 | Redis on port 6379 isn't detected by any scan mode (outside Nmap's top 1,000 ports) | Medium | Open |
+| 3 | C8 | Redis on port 6379 isn't detected by any scan mode (outside Nmap's top 1,000 ports) | Medium | Fixed (17 extra service ports added to TCP scans); confirm in the lab |
 | | | | | |

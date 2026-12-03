@@ -4,6 +4,7 @@ Nothing is actually scanned and Nmap does not need to be installed: the fake
 returns the same data structure python-nmap builds from Nmap's XML output.
 """
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +13,17 @@ from app.models.port import Port
 from app.models.scan_log import ScanLog
 from app.models.vulnerability import Vulnerability
 from app.services import scanner as scanner_module
-from app.services.scanner import SCAN_MODES, get_mac, get_os, get_vendor, scan_target
+from app.services.scanner import (
+    EXTRA_TCP_PORTS,
+    SCAN_MODES,
+    _port_spec,
+    build_nmap_arguments,
+    get_mac,
+    get_os,
+    get_vendor,
+    scan_target,
+    top_tcp_ports,
+)
 
 from tests.db_helpers import make_test_sessionmaker
 
@@ -90,6 +101,66 @@ class HostFieldTests(unittest.TestCase):
         self.assertEqual(get_os({}, "missing-host"), "Unknown")
 
 
+FAKE_NMAP_SERVICES = """\
+# Fake nmap-services: name, port/proto, open frequency, comment
+http\t80/tcp\t0.484143\t# World Wide Web HTTP
+telnet\t23/tcp\t0.221265
+https\t443/tcp\t0.208669
+ftp\t21/tcp\t0.197667
+ssh\t22/tcp\t0.182286
+domain\t53/udp\t0.213496\t# UDP is ignored for TCP top ports
+smtp\t25/tcp\t0.131314
+redis\t6379/tcp\t0.000400
+broken\tnot-a-port/tcp\t0.5
+nofreq\t1234/tcp
+"""
+
+
+class PortSelectionTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        handle = tempfile.NamedTemporaryFile("w", suffix="-nmap-services", delete=False)
+        handle.write(FAKE_NMAP_SERVICES)
+        handle.close()
+        self.path = handle.name
+        self.addCleanup(lambda: os.remove(self.path))
+        top_tcp_ports.cache_clear()
+        self.addCleanup(top_tcp_ports.cache_clear)
+
+    def test_ranks_tcp_ports_by_open_frequency_like_nmap(self):
+        self.assertEqual(top_tcp_ports(3, self.path), (23, 80, 443))   # top 3, returned in port order
+        self.assertEqual(top_tcp_ports(5, self.path), (21, 22, 23, 80, 443))
+        self.assertEqual(len(top_tcp_ports(100, self.path)), 7)      # bad and UDP lines skipped
+
+    def test_missing_services_file(self):
+        self.assertIsNone(top_tcp_ports(1000, os.path.join(os.path.dirname(self.path), "missing")))
+
+    def test_port_spec_compacts_runs(self):
+        self.assertEqual(_port_spec([80, 1, 2, 3, 7, 9, 10, 2]), "1-3,7,9-10,80")
+        self.assertEqual(_port_spec([443]), "443")
+
+    def test_tcp_modes_scan_top_ports_plus_extra_service_ports(self):
+        with patch.object(scanner_module, "top_tcp_ports", lambda count: top_tcp_ports(2, self.path)):
+            args = build_nmap_arguments("standard")
+        self.assertTrue(args.startswith(SCAN_MODES["standard"]["flags"] + " -p "))
+        ports = set()
+        for part in args.split(" -p ")[1].split(","):
+            low, _, high = part.partition("-")
+            ports.update(range(int(low), int(high or low) + 1))
+        self.assertEqual(ports, {80, 23} | set(EXTRA_TCP_PORTS))
+        self.assertIn(6379, ports)  # Redis: missed before, found by the practice lab
+
+    def test_udp_mode_keeps_its_own_port_choice(self):
+        self.assertEqual(build_nmap_arguments("udp"), "-sU -sV --top-ports 50")
+
+    def test_unknown_mode_falls_back_to_standard(self):
+        self.assertEqual(build_nmap_arguments("nonsense"), build_nmap_arguments("standard"))
+
+    def test_without_nmap_services_falls_back_to_top_ports(self):
+        with patch.object(scanner_module, "top_tcp_ports", lambda count: None):
+            self.assertEqual(build_nmap_arguments("quick"), "-sV -T4 --top-ports 100")
+
+
 class ScanTargetTests(unittest.TestCase):
     def setUp(self):
         self.Session = make_test_sessionmaker()
@@ -155,7 +226,7 @@ class ScanTargetTests(unittest.TestCase):
         scan_target(self._new_scan_log(), "192.168.1.10", "not-a-mode")
         self.assertEqual(
             [args for _, args in FakePortScanner.scans],
-            [SCAN_MODES["udp"], SCAN_MODES["standard"]],
+            [build_nmap_arguments("udp"), build_nmap_arguments("standard")],
         )
 
     def test_rescanning_replaces_old_ports_and_vulnerabilities(self):

@@ -6,14 +6,14 @@ A self-contained network for end-to-end testing NVAS without scanning any real n
 |---|---|---|---|
 | `web-apache` | 172.30.0.10 | Apache httpd 2.4.49 | ~100 CVEs, CRITICAL risk, including CVE-2021-41773 and CVE-2021-42013 |
 | `web-nginx` | 172.30.0.11 | nginx 1.18.0 | ~6 CVEs (e.g. CVE-2021-23017), CRITICAL risk |
-| `cache-redis` | 172.30.0.12 | Redis 5.0.7 | Discovered, but port 6379 is **not** found by the standard scan modes (see below) |
+| `cache-redis` | 172.30.0.12 | Redis 5.0.7 | Port 6379 open, Redis 5.0.7 detected |
 | `quiet-host` | 172.30.0.13 | Nothing listening | Discovered, no open ports, LOW risk |
 | `backend` | 172.30.0.5 | The NVAS API | Also shows up in network scans, since it's on the network too |
 | (gateway) | 172.30.0.1 | Docker's virtual router | Also shows up in network scans; this is normal |
 
 A full `standard` scan of `172.30.0.0/24` takes about a minute for Nmap, plus up to a minute for the CVE lookups.
 
-**Known limitation found with this lab:** NVAS's scan modes check Nmap's top 1,000 ports, and Redis's port 6379 isn't among them (it first appears in the top 5,000). Services on uncommon ports, such as many databases, are missed. Record this in the checklist (step C8).
+**Found with this lab:** Nmap's top 1,000 ports don't include Redis's 6379, so the first dry run missed Redis entirely. Every TCP scan mode now also checks a short list of well-known service ports outside the top 1,000 (databases, caches, message brokers, Docker and Kubernetes APIs). That's 17 extra ports per host. Step C8 of the checklist confirms it.
 
 ## Requirements
 
