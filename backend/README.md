@@ -90,7 +90,9 @@ cd backend
 pytest -q
 ```
 
-The tests use an in-memory SQLite database and don't need Nmap or network access. They cover registration and admin policy, the admin script, search, and the scan-target allowlist.
+The tests use an in-memory SQLite database, a fake Nmap and canned NVD/EPSS responses, so they need no network access or Nmap install. They cover the scanner, risk scoring, the AI model, vulnerability lookups and caching, scheduled scans, the scan endpoints' security checks, search and the admin script. GitHub Actions runs them on every push.
+
+Shared test setup lives in `tests/db_helpers.py`. Code that opens its own database session (the scanner and the scheduler) is tested by patching `SessionLocal` with `make_test_sessionmaker()`.
 
 ## Team
 

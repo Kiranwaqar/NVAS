@@ -204,7 +204,17 @@ cd backend
 python -m pytest -q
 ```
 
-The current suite (23 tests) covers public-registration policy, administrator authorization, the admin setup script, global search, authorized scan ranges, CIDR limits, and hostname resolution safeguards. It does not yet cover the scanner, risk calculation, the AI model, caching, or scheduling — see "Still to do" below.
+The suite (90 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
+
+- **Scanner:** asset/port discovery, scan modes, re-scans replacing old ports and vulnerabilities, failed scans
+- **Risk scoring:** the rule-based formula, its thresholds and limits
+- **AI model:** the committed model loads, scores stay in range and rank sensibly, and per-asset aggregation
+- **Vulnerability intelligence:** CPE parsing, CVSS/EPSS extraction, NVD and EPSS caching (including stale and corrupt cache entries), API failures
+- **Scheduled scans:** job registration, startup loading, disabled schedules
+- **Security:** admin-only scan/schedule endpoints, scan allowlist and size limits, hostname resolution checks, rate limiting, registration policy
+- **Other:** global search and the admin setup script
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these tests, plus the frontend type-check and build, on every push to `main` and on every pull request.
 
 ## Deployment notes
 
@@ -236,15 +246,15 @@ The current suite (23 tests) covers public-registration policy, administrator au
 
 1. Build backend support for network topology, notifications, remediation, and settings — currently removed from the frontend entirely since no API exists for them.
 2. Add production database backup guidance. (The admin-setup script is done: `python -m app.create_admin`.)
-3. Expand automated tests to cover the scanner, risk calculation, the AI model, NVD/EPSS caching, and scheduled scans — none of this session's additions have test coverage yet.
-4. Add CI to run backend tests and frontend build/type checks on every push.
+3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (90 in total).
+4. ~~Add CI~~ Done: GitHub Actions runs backend tests and the frontend type-check and build. Still to do: fix the existing frontend lint errors (`npx eslint .` reports 20), then add lint to CI.
 5. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.
 6. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
 7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
 
-Write automated tests for what's already built (scanner, risk calculation, AI model, caching, scheduling) before adding anything new — none of it currently has test coverage, which is the single biggest risk to the project staying correct as it changes.
+Improve the PDF report (item 5), then run an end-to-end test on an authorized network (item 6). Keep CI green: add tests alongside new features.
 
 ## License
 
