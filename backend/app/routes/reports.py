@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.asset import Asset
@@ -7,9 +7,12 @@ from app.models.port import Port
 from pathlib import Path
 import json
 import csv
-from reportlab.platypus import SimpleDocTemplate, Paragraph
-from reportlab.lib.styles import getSampleStyleSheet
 from app.services.auth import get_current_user, admin_required
+from app.services.pdf_report import (
+    build_assessment_pdf,
+    build_vulnerability_pdf,
+    collect_report_data,
+)
 from app.models.user import User
 from app.models.vulnerability import Vulnerability
 
@@ -98,39 +101,25 @@ def export_pdf(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    """Full security assessment: scope, summary, charts, top risks, asset inventory."""
     admin_required(current_user)
-    assets = db.query(Asset).all()
-
-    file_path = REPORTS_DIR / "assets_report.pdf"
-
-    doc = SimpleDocTemplate(str(file_path))
-    styles = getSampleStyleSheet()
-
-    content = []
-
-    content.append(
-        Paragraph("Scanvas Asset Report", styles["Title"])
+    data = collect_report_data(db, generated_by=_display_name(current_user))
+    return _pdf_response(
+        build_assessment_pdf(data),
+        f"scanvas-assessment-{data.generated_at:%Y-%m-%d}.pdf",
     )
 
-    for asset in assets:
-        text = f"""
-        Asset ID: {asset.id}<br/>
-        IP: {asset.ip_address}<br/>
-        Hostname: {asset.hostname}<br/>
-        OS: {asset.os}<br/>
-        Status: {asset.host_status}<br/><br/>
-        """
 
-        content.append(
-            Paragraph(text, styles["BodyText"])
-        )
+def _display_name(user: User) -> str:
+    return user.full_name or user.username
 
-    doc.build(content)
 
-    return FileResponse(
-        file_path,
+def _pdf_response(content: bytes, filename: str) -> Response:
+    # Built in memory: concurrent exports can't overwrite each other's file.
+    return Response(
+        content,
         media_type="application/pdf",
-        filename="assets_report.pdf"
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -270,58 +259,10 @@ def export_vulnerabilities_pdf(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    """Summary plus a detail card for every vulnerability, most severe first."""
     admin_required(current_user)
-
-    vulnerabilities = db.query(Vulnerability).all()
-
-    file_path = REPORTS_DIR / "vulnerabilities_report.pdf"
-
-    doc = SimpleDocTemplate(str(file_path))
-    styles = getSampleStyleSheet()
-
-    content = []
-
-    content.append(
-        Paragraph("NVAS Vulnerability Report", styles["Title"])
-    )
-
-    content.append(
-        Paragraph("<br/>", styles["BodyText"])
-    )
-
-    for vuln in vulnerabilities:
-
-        asset = db.query(Asset).filter(
-            Asset.id == vuln.asset_id
-        ).first()
-
-        port = db.query(Port).filter(
-            Port.id == vuln.port_id
-        ).first()
-
-        text = f"""
-        <b>CVE:</b> {vuln.cve_id}<br/>
-        <b>Severity:</b> {vuln.severity}<br/>
-        <b>CVSS:</b> {vuln.cvss_score}<br/>
-        <b>EPSS:</b> {vuln.epss_score}<br/>
-        <b>EPSS Percentile:</b> {vuln.epss_percentile}<br/>
-        <b>Product:</b> {vuln.product}<br/>
-        <b>Version:</b> {vuln.version}<br/>
-        <b>Published:</b> {vuln.published_date}<br/>
-        <b>Asset:</b> {asset.hostname if asset else 'N/A'} ({asset.ip_address if asset else 'N/A'})<br/>
-        <b>Port:</b> {port.port_number if port else 'N/A'} ({port.service if port else 'N/A'})<br/>
-        <b>Description:</b> {vuln.description}<br/><br/>
-        <hr/>
-        """
-
-        content.append(
-            Paragraph(text, styles["BodyText"])
-        )
-
-    doc.build(content)
-
-    return FileResponse(
-        str(file_path),
-        media_type="application/pdf",
-        filename="vulnerabilities_report.pdf"
+    data = collect_report_data(db, generated_by=_display_name(current_user))
+    return _pdf_response(
+        build_vulnerability_pdf(data),
+        f"scanvas-vulnerabilities-{data.generated_at:%Y-%m-%d}.pdf",
     )

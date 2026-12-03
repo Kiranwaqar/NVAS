@@ -18,7 +18,7 @@ NVAS (product name **Scanvas**) is a full-stack application for discovering auth
 - Looks up vulnerabilities using CPE information, NVD CVEs, CVSS, and EPSS data — with NVD/EPSS responses cached so repeat scans don't refetch data already known.
 - Scores each vulnerability with an **AI model** (Random Forest, trained on ~10,000 real NVD/EPSS records) alongside the existing rule-based per-asset risk score, and validates the model against CISA's real Known Exploited Vulnerabilities catalog.
 - Supports asset and vulnerability filtering, search, sorting, pagination, and detail views, plus a combined `/search` endpoint across assets and vulnerabilities that powers the search bar at the top of every page.
-- Exports asset and vulnerability reports as JSON, CSV, and PDF.
+- Exports asset and vulnerability data as JSON and CSV, plus two PDF reports. The **security assessment** has scope and scan history, an executive summary with automatically written key findings, severity and risk-level charts, the highest-risk assets and vulnerabilities, and the full asset inventory. The **vulnerability report** adds a detail card for every vulnerability. Both have a generation timestamp and page numbers on every page.
 - Provides a React/TanStack Start frontend for login, assets, scans, AI risk, analytics, dashboards, reports, and vulnerability views — all backed by real data (no mock/placeholder data remains anywhere in the app).
 
 ## Architecture
@@ -204,7 +204,7 @@ cd backend
 python -m pytest -q
 ```
 
-The suite (90 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
+The suite (103 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
 
 - **Scanner:** asset/port discovery, scan modes, re-scans replacing old ports and vulnerabilities, failed scans
 - **Risk scoring:** the rule-based formula, its thresholds and limits
@@ -212,6 +212,7 @@ The suite (90 tests) runs in under a minute with no network, database server or 
 - **Vulnerability intelligence:** CPE parsing, CVSS/EPSS extraction, NVD and EPSS caching (including stale and corrupt cache entries), API failures
 - **Scheduled scans:** job registration, startup loading, disabled schedules
 - **Security:** admin-only scan/schedule endpoints, scan allowlist and size limits, hostname resolution checks, rate limiting, registration policy
+- **Reports:** the numbers in the PDF reports, PDF generation (including CVE descriptions that contain HTML-like text, and empty or very large databases), and admin-only downloads
 - **Other:** global search and the admin setup script
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these tests, plus the frontend type-check and build, on every push to `main` and on every pull request.
@@ -248,13 +249,13 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 2. Add production database backup guidance. (The admin-setup script is done: `python -m app.create_admin`.)
 3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (90 in total).
 4. ~~Add CI~~ Done: GitHub Actions runs backend tests and the frontend type-check and build. Still to do: fix the existing frontend lint errors (`npx eslint .` reports 20), then add lint to CI.
-5. Improve the PDF report layout with scan metadata, summary statistics, severity charts/tables, and generation timestamps.
+5. ~~Improve the PDF report~~ Done: scan metadata, executive summary and key findings, severity and risk charts, ranked tables, timestamps, and page numbers.
 6. Perform end-to-end testing with an authorized test network, then fix integration and usability issues.
 7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
 
-Improve the PDF report (item 5), then run an end-to-end test on an authorized network (item 6). Keep CI green: add tests alongside new features.
+Run an end-to-end test on an authorized network (item 6), then prepare the submission material (item 7). Keep CI green: add tests alongside new features.
 
 ## License
 

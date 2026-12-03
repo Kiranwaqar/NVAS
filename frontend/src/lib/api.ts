@@ -278,5 +278,15 @@ export const reportsAPI = {
 
   exportPDF: () =>
     rawFetch("/reports/pdf"),
+
+  exportVulnerabilitiesPDF: () =>
+    rawFetch("/reports/vulnerabilities/pdf"),
+};
+
+// Filename the server suggested in Content-Disposition, if any.
+export const downloadFilename = (response: Response, fallback: string) => {
+  const header = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(header);
+  return match?.[1] ?? fallback;
 };
 

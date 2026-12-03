@@ -35,7 +35,7 @@ backend/
 │   │                       scan_logs, scheduled_scans
 │   ├── services/           Business logic: scanner, validator (scan allowlist),
 │   │                       vulnerability + risk services, AI risk, scheduler,
-│   │                       rate limiting, auth
+│   │                       pdf_report (PDF report builder), rate limiting, auth
 │   └── ml/                 AI model: data collection, training script, risk_model.pkl
 ├── alembic/                Database migrations
 ├── tests/                  Unit tests (pytest)

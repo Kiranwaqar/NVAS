@@ -52,6 +52,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the frontend read the report filename the API suggests.
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(scan_router)

@@ -1,39 +1,76 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, FileJson, FileSpreadsheet, Download } from "lucide-react";
+import { FileText, FileJson, FileSpreadsheet, Download, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge } from "@/components/nvas/ui";
-import { reportsAPI } from "@/lib/api";
+import { downloadFilename, reportsAPI } from "@/lib/api";
 
 export const Route = createFileRoute("/app/reports")({
   head: () => ({ meta: [{ title: "Reports · Scanvas" }] }),
   component: ReportsPage,
 });
 
+const REPORTS = [
+  {
+    id: "assessment",
+    icon: FileText,
+    title: "Security assessment",
+    desc: "Executive summary, key findings, risk charts, highest-risk assets and the full asset inventory.",
+    tone: "danger" as const,
+    label: "PDF",
+    fetch: reportsAPI.exportPDF,
+    fallbackName: "scanvas-assessment.pdf",
+  },
+  {
+    id: "vulnerabilities",
+    icon: ShieldAlert,
+    title: "Vulnerability report",
+    desc: "The same summary plus a detailed card for every vulnerability, most severe first.",
+    tone: "warning" as const,
+    label: "PDF",
+    fetch: reportsAPI.exportVulnerabilitiesPDF,
+    fallbackName: "scanvas-vulnerabilities.pdf",
+  },
+  {
+    id: "csv",
+    icon: FileSpreadsheet,
+    title: "Asset data",
+    desc: "Asset list in spreadsheet format.",
+    tone: "success" as const,
+    label: "CSV",
+    fetch: reportsAPI.exportCSV,
+    fallbackName: "scanvas-assets.csv",
+  },
+  {
+    id: "json",
+    icon: FileJson,
+    title: "Asset data",
+    desc: "Assets with their ports, for integrations and scripts.",
+    tone: "info" as const,
+    label: "JSON",
+    fetch: reportsAPI.exportJSON,
+    fallbackName: "scanvas-assets.json",
+  },
+];
+
 function ReportsPage() {
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  const downloadReport = async (type: "json" | "csv" | "pdf") => {
-    setDownloading(type);
+  const downloadReport = async (report: (typeof REPORTS)[number]) => {
+    setDownloading(report.id);
     try {
-      const response =
-        type === "json"
-          ? await reportsAPI.exportJSON()
-          : type === "csv"
-            ? await reportsAPI.exportCSV()
-            : await reportsAPI.exportPDF();
-
+      const response = await report.fetch();
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `scanvas-report.${type}`;
+      link.download = downloadFilename(response, report.fallbackName);
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      toast.success(`${type.toUpperCase()} report downloaded`);
+      toast.success(`${report.title} (${report.label}) downloaded`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to download report");
     } finally {
@@ -45,54 +82,30 @@ function ReportsPage() {
     <div>
       <PageHeader
         title="Reporting Center"
-        subtitle="Export your discovered assets as a real report file."
+        subtitle="Download assessment reports and raw data from your latest scans. Exports require an administrator account."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {[
-          {
-            icon: FileText,
-            title: "Export PDF",
-            desc: "Asset summary as a PDF document.",
-            tone: "danger" as const,
-            type: "pdf" as const,
-            label: "PDF",
-          },
-          {
-            icon: FileSpreadsheet,
-            title: "Export CSV",
-            desc: "Asset data in spreadsheet format.",
-            tone: "success" as const,
-            type: "csv" as const,
-            label: "CSV",
-          },
-          {
-            icon: FileJson,
-            title: "Export JSON",
-            desc: "Programmatic, integration-friendly.",
-            tone: "info" as const,
-            type: "json" as const,
-            label: "JSON",
-          },
-        ].map((c) => (
-          <Card key={c.title} className="group relative overflow-hidden">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {REPORTS.map((report) => (
+          <Card key={report.id} className="group relative flex flex-col overflow-hidden">
             <div className="flex items-start justify-between">
               <div className="grid h-11 w-11 place-items-center rounded-xl bg-foreground/5 border border-border">
-                <c.icon className="h-5 w-5 text-accent" />
+                <report.icon className="h-5 w-5 text-accent" />
               </div>
-              <Badge tone={c.tone}>{c.label}</Badge>
+              <Badge tone={report.tone}>{report.label}</Badge>
             </div>
-            <div className="mt-4 text-base font-semibold">{c.title}</div>
-            <p className="mt-1 text-sm text-muted-foreground">{c.desc}</p>
+            <div className="mt-4 text-base font-semibold">{report.title}</div>
+            <p className="mt-1 flex-1 text-sm text-muted-foreground">{report.desc}</p>
             <div className="mt-4">
               <button
                 type="button"
-                onClick={() => downloadReport(c.type)}
+                onClick={() => downloadReport(report)}
                 disabled={downloading !== null}
                 className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-foreground glow-primary disabled:opacity-60"
                 style={{ background: "var(--gradient-cyber)" }}
               >
-                <Download className="h-4 w-4" /> {downloading === c.type ? "Downloading…" : "Download"}
+                <Download className="h-4 w-4" />{" "}
+                {downloading === report.id ? "Generating…" : "Download"}
               </button>
             </div>
           </Card>
