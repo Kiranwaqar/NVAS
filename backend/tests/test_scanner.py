@@ -244,6 +244,32 @@ class ScanTargetTests(unittest.TestCase):
         self.assertEqual([p.port_number for p in db.query(Port).all()], [443])
         self.assertEqual([v.cve_id for v in db.query(Vulnerability).all()], ["CVE-for-nginx"])
 
+    def test_lighter_rescan_keeps_details_it_did_not_detect(self):
+        # Regression (lab): a scheduled quick scan, which has no OS detection,
+        # reset Apache's OS from "Linux 4.15 - 5.19" to "Unknown".
+        scan_target(self._new_scan_log(), "192.168.1.10", "standard")
+
+        FakePortScanner.hosts = {"192.168.1.10": FakeHost(hostname="", tcp={})}
+        scan_target(self._new_scan_log(), "192.168.1.10", "quick")
+
+        asset = self._check().query(Asset).one()
+        self.assertEqual(
+            (asset.hostname, asset.os, asset.mac_address, asset.vendor),
+            ("web.local", "Linux 5.4", "AA:BB:CC:DD:EE:FF", "Dell"),
+        )
+
+    def test_rescan_updates_details_that_changed(self):
+        scan_target(self._new_scan_log(), "192.168.1.10")
+        FakePortScanner.hosts = {"192.168.1.10": FakeHost(
+            hostname="web2.local", osmatch="Linux 6.1", mac="11:22:33:44:55:66", vendor="HP")}
+        scan_target(self._new_scan_log(), "192.168.1.10")
+
+        asset = self._check().query(Asset).one()
+        self.assertEqual(
+            (asset.hostname, asset.os, asset.mac_address, asset.vendor),
+            ("web2.local", "Linux 6.1", "11:22:33:44:55:66", "HP"),
+        )
+
     def test_host_with_no_open_ports_is_low_risk(self):
         FakePortScanner.hosts = {"192.168.1.20": FakeHost(hostname="printer")}
         scan_id = self._new_scan_log("192.168.1.20")

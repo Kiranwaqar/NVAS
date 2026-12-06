@@ -28,30 +28,44 @@ def _get_model():
                 "'python -m app.ml.collect_training_data' then "
                 "'python -m app.ml.train_model' first."
             )
-        _model = joblib.load(MODEL_PATH)
+        model = joblib.load(MODEL_PATH)
+        # The model is trained with n_jobs=-1, which makes every predict()
+        # start a thread pool: ~0.25 s of overhead per call, even for one row.
+        # Requests score small batches, where one thread is far faster.
+        if hasattr(model, "n_jobs"):
+            model.n_jobs = 1
+        _model = model
 
     return _model
+
+
+def _features(cvss, epss, epss_percentile, severity):
+    severity_ordinal = SEVERITY_ORDINAL.get((severity or "").upper(), 0)
+    return [cvss or 0.0, epss or 0.0, epss_percentile or 0.0, severity_ordinal]
+
+
+def _clamp(score) -> float:
+    return max(0.0, min(100.0, round(float(score), 2)))
 
 
 def predict_ai_risk(cvss: float, epss: float, epss_percentile: float, severity: str) -> float:
     """Returns a 0-100 AI-predicted risk score for a single vulnerability."""
 
-    model = _get_model()
-    severity_ordinal = SEVERITY_ORDINAL.get((severity or "").upper(), 0)
-
-    features = [[cvss or 0.0, epss or 0.0, epss_percentile or 0.0, severity_ordinal]]
-    score = float(model.predict(features)[0])
-
-    return max(0.0, min(100.0, round(score, 2)))
+    score = _get_model().predict([_features(cvss, epss, epss_percentile, severity)])[0]
+    return _clamp(score)
 
 
-def _score_vulnerability(vuln: Vulnerability) -> float:
-    return predict_ai_risk(
-        vuln.cvss_score or 0.0,
-        vuln.epss_score or 0.0,
-        vuln.epss_percentile or 0.0,
-        vuln.severity or "LOW",
-    )
+def _score_vulnerabilities(vulnerabilities) -> list[float]:
+    """Scores many vulnerabilities with one model call (one call per row is slow)."""
+
+    if not vulnerabilities:
+        return []
+
+    rows = [
+        _features(v.cvss_score, v.epss_score, v.epss_percentile, v.severity or "LOW")
+        for v in vulnerabilities
+    ]
+    return [_clamp(score) for score in _get_model().predict(rows)]
 
 
 def get_ai_risk_summary(db: Session):
@@ -67,7 +81,7 @@ def get_ai_risk_summary(db: Session):
             "assets_at_risk": 0,
         }
 
-    scores = [_score_vulnerability(v) for v in vulnerabilities]
+    scores = _score_vulnerabilities(vulnerabilities)
     composite = round(sum(scores) / len(scores), 2)
     assets_at_risk = len({v.asset_id for v in vulnerabilities if v.asset_id is not None})
 
@@ -95,9 +109,9 @@ def get_top_ai_risk_vulnerabilities(db: Session, limit: int = 10):
             "version": v.version,
             "description": v.description,
             "asset_id": v.asset_id,
-            "ai_risk_score": _score_vulnerability(v),
+            "ai_risk_score": score,
         }
-        for v in vulnerabilities
+        for v, score in zip(vulnerabilities, _score_vulnerabilities(vulnerabilities))
     ]
 
     scored.sort(key=lambda item: item["ai_risk_score"], reverse=True)
@@ -107,13 +121,12 @@ def get_top_ai_risk_vulnerabilities(db: Session, limit: int = 10):
 def get_top_ai_risk_assets(db: Session, limit: int = 10):
     """Vulnerabilities grouped by asset, aggregated to a per-asset AI risk score."""
 
-    vulnerabilities = db.query(Vulnerability).all()
+    vulnerabilities = [
+        v for v in db.query(Vulnerability).all() if v.asset_id is not None
+    ]
 
     by_asset = {}
-    for v in vulnerabilities:
-        if v.asset_id is None:
-            continue
-        score = _score_vulnerability(v)
+    for v, score in zip(vulnerabilities, _score_vulnerabilities(vulnerabilities)):
         entry = by_asset.setdefault(v.asset_id, {"scores": [], "count": 0})
         entry["scores"].append(score)
         entry["count"] += 1

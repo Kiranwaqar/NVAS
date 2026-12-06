@@ -206,11 +206,19 @@ def scan_target(scan_id, target, scan_type="standard"):
 
             if existing_asset:
 
-                existing_asset.hostname = scanner[host].hostname()
-                existing_asset.os = get_os(scanner, host)
+                # A lighter scan mode may not detect everything an earlier
+                # scan did (quick mode has no OS detection), so only replace
+                # what this scan actually found instead of erasing it.
+                found = {
+                    "hostname": scanner[host].hostname(),
+                    "os": get_os(scanner, host),
+                    "mac_address": get_mac(scanner, host),
+                    "vendor": get_vendor(scanner, host),
+                }
+                for field, value in found.items():
+                    if value and value != "Unknown":
+                        setattr(existing_asset, field, value)
                 existing_asset.host_status = scanner[host].state()
-                existing_asset.mac_address = get_mac(scanner, host)
-                existing_asset.vendor = get_vendor(scanner, host)
                 existing_asset.scan_type = "network-range"
                 existing_asset.last_seen = datetime.utcnow()
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge, riskTone } from "@/components/nvas/ui";
 import { assetsAPI } from "@/lib/api";
+import { formatApiDate } from "@/lib/utils";
 
 export const Route = createFileRoute("/app/assets/")({
   component: AssetsPage,
@@ -94,7 +95,7 @@ function AssetsPage() {
                     <td className="px-4 py-3 text-muted-foreground">{a.os}</td>
                     <td className="px-4 py-3"><Badge tone={riskTone(a.risk_level ?? "Low")}>{a.risk_level ?? "Unknown"}</Badge></td>
                     <td className="px-4 py-3"><Badge tone={a.host_status === "up" ? "success" : "default"}>{a.host_status ?? "unknown"}</Badge></td>
-                    <td className="px-4 py-3 text-muted-foreground">{a.last_seen ? new Date(a.last_seen).toLocaleDateString() : "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{formatApiDate(a.last_seen, "date")}</td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1">
                         <Link to="/app/assets/$id" params={{ id: a.id }} className="grid h-8 w-8 place-items-center rounded-lg border border-border hover:bg-foreground/10" title="View">

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, riskTone } from "@/components/nvas/ui";
 import logo from "@/images/logo.svg";
-import { getStoredUser, searchAPI, StoredUser, type SearchResults } from "@/lib/api";
+import { getAuthToken, getStoredUser, logout, searchAPI, StoredUser, type SearchResults } from "@/lib/api";
 
 const NAV = [
   { to: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -27,6 +27,21 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  // The token lives in localStorage, so this can only be checked in the
+  // browser. Render nothing (and fetch nothing) until it has been.
+  const [authed, setAuthed] = useState(false);
+
+  useEffect(() => {
+    if (getAuthToken()) {
+      setAuthed(true);
+    } else {
+      navigate({ to: "/login", replace: true });
+    }
+  }, [navigate]);
+
+  if (!authed) return null;
+
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
       <div className="pointer-events-none fixed inset-0 cyber-grid opacity-40" />
@@ -88,7 +103,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
           })}
         </nav>
         <div className="absolute bottom-0 left-0 right-0 border-t border-sidebar-border p-3">
-          <Link to="/login" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent">
+          <Link to="/login" onClick={logout} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent">
             <LogOut className="h-4 w-4" /> Logout
           </Link>
         </div>

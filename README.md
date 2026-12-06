@@ -207,12 +207,12 @@ python -m pytest -q
 
 For end-to-end testing without scanning a real network, [lab/](lab/README.md) has a Docker practice network of deliberately outdated servers, and a checklist covering every feature.
 
-The unit test suite (117 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
+The unit test suite (127 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
 
 - **Scanner:** asset/port discovery, scan modes, re-scans replacing old ports and vulnerabilities, failed scans
 - **Risk scoring:** the rule-based formula, its thresholds and limits
 - **AI model:** the committed model loads, scores stay in range and rank sensibly, and per-asset aggregation
-- **Vulnerability intelligence:** CPE parsing, CVSS/EPSS extraction, NVD and EPSS caching (including stale and corrupt cache entries), API failures
+- **Vulnerability intelligence:** CPE parsing, vendor-name aliases, CVSS/EPSS extraction, NVD and EPSS caching (including stale and corrupt cache entries), API failures
 - **Scheduled scans:** job registration, startup loading, disabled schedules
 - **Security:** admin-only scan/schedule endpoints, scan allowlist and size limits, hostname resolution checks, rate limiting, registration policy
 - **Reports:** the numbers in the PDF reports, PDF generation (including CVE descriptions that contain HTML-like text, and empty or very large databases), and admin-only downloads
@@ -250,15 +250,15 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 
 1. Build backend support for network topology, notifications, remediation, and settings — currently removed from the frontend entirely since no API exists for them.
 2. Add production database backup guidance. (The admin-setup script is done: `python -m app.create_admin`.)
-3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (90 in total).
+3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (127 in total).
 4. ~~Add CI~~ Done: GitHub Actions runs backend tests and the frontend type-check and build. Still to do: fix the existing frontend lint errors (`npx eslint .` reports 20), then add lint to CI.
 5. ~~Improve the PDF report~~ Done: scan metadata, executive summary and key findings, severity and risk charts, ranked tables, timestamps, and page numbers.
-6. End-to-end testing: **in progress.** The [practice lab](lab/README.md) and [checklist](lab/E2E_CHECKLIST.md) are ready. A first dry run found three issues, all fixed: only the 5 oldest CVEs were fetched, nginx never matched any CVE, and services outside Nmap's top 1,000 ports (e.g. Redis on 6379) went undetected. Still to do: complete the full checklist.
+6. ~~End-to-end testing~~ Done (2026-12-06): every step of the [checklist](lab/E2E_CHECKLIST.md) passes in the [practice lab](lab/README.md), checked through the API and in the browser. The runs found 7 bugs, all fixed: only the 5 oldest CVEs fetched, nginx and Redis CVEs missed because of vendor renames, Redis's port not scanned, AI risk pages taking ~27 s to load, Logout not actually logging out, wrong scan times, and quick rescans erasing a known OS. Three low-severity issues are recorded there and left open.
 7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
 
 ### Recommended next step
 
-Complete the end-to-end checklist in the practice lab (item 6), then prepare the submission material (item 7). Keep CI green: add tests alongside new features.
+Prepare the submission material (item 7); the filled-in [E2E checklist](lab/E2E_CHECKLIST.md) is ready to use as test evidence. Keep CI green: add tests alongside new features.
 
 ## License
 

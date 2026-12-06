@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge, riskTone } from "@/components/nvas/ui";
 import { assetsAPI, aiRiskAPI } from "@/lib/api";
+import { formatApiDate } from "@/lib/utils";
 
 export const Route = createFileRoute("/app/assets/$id")({
   head: () => ({ meta: [{ title: "Asset Details · Scanvas" }] }),
@@ -79,7 +80,7 @@ function AssetDetail() {
         <InfoCard icon={HardDrive} label="Vendor" value={asset.vendor} />
         <InfoCard icon={Network} label="MAC Address" value={<span className="font-mono">{asset.mac_address}</span>} />
         <InfoCard icon={Wifi} label="Status" value={<Badge tone={asset.host_status === "up" ? "success" : "default"}>{asset.host_status ?? "unknown"}</Badge>} />
-        <InfoCard icon={ShieldCheck} label="Last Scan" value={asset.last_seen ? new Date(asset.last_seen).toLocaleString() : "—"} />
+        <InfoCard icon={ShieldCheck} label="Last Scan" value={formatApiDate(asset.last_seen)} />
         <Card>
           <div className="text-xs uppercase tracking-widest text-muted-foreground">Asset Risk Score</div>
           <div className="mt-2 flex items-end gap-2">

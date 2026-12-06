@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard } from "@/components/nvas/ui";
 import { CyberBackground } from "@/components/nvas/cyber-background";
 import { scanAPI, scheduledScansAPI, SCAN_TYPES } from "@/lib/api";
+import { formatApiDate } from "@/lib/utils";
 
 interface ScheduledScanItem {
   id: number;
@@ -26,8 +27,8 @@ interface ScanHistoryItem {
   id?: number;
   target?: string;
   status?: string;
-  created_at?: string;
-  updated_at?: string;
+  started_at?: string | null;
+  completed_at?: string | null;
 }
 
 function ScanPage() {
@@ -280,9 +281,7 @@ function ScanPage() {
               {history.length > 0 && (
                 <div className="text-sm text-muted-foreground">
                   Latest history: {history[0].status} on{" "}
-                  {new Date(
-                    history[0].created_at || history[0].updated_at || Date.now(),
-                  ).toLocaleString()}
+                  {formatApiDate(history[0].completed_at || history[0].started_at)}
                 </div>
               )}
             </div>
@@ -313,7 +312,7 @@ function ScanPage() {
                   <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                     <span>{scan.status}</span>
                     <span>
-                      {new Date(scan.created_at || scan.updated_at || Date.now()).toLocaleString()}
+                      {formatApiDate(scan.started_at)}
                     </span>
                   </div>
                 </div>
@@ -371,7 +370,7 @@ function ScanPage() {
                   </div>
                   {s.next_run_at && (
                     <div className="mt-1 text-xs text-muted-foreground">
-                      Next: {new Date(s.next_run_at).toLocaleString()}
+                      Next: {formatApiDate(s.next_run_at)}
                     </div>
                   )}
                 </div>

@@ -117,6 +117,25 @@ class AggregationTests(unittest.TestCase):
         self.assertEqual(web["ai_risk_score"], predict_ai_risk(9.8, 0.9, 0.99, "CRITICAL"))
         self.assertIn(web["ai_risk_level"], {"LOW", "MEDIUM", "HIGH", "CRITICAL"})
 
+    def test_batch_scores_match_one_at_a_time_scores(self):
+        top = {v["cve"]: v["ai_risk_score"] for v in get_top_ai_risk_vulnerabilities(self.db, limit=10)}
+        self.assertEqual(top["CVE-A"], predict_ai_risk(9.8, 0.9, 0.99, "CRITICAL"))
+        self.assertEqual(top["CVE-B"], predict_ai_risk(3.0, 0.01, 0.1, "LOW"))
+        self.assertEqual(top["CVE-ORPHAN"], predict_ai_risk(7.0, 0.0, 0.0, "HIGH"))
+
+    def test_each_endpoint_calls_the_model_once_not_once_per_vulnerability(self):
+        # Regression: per-row predict() calls made each AI endpoint take ~27 s
+        # for 140 vulnerabilities in the lab, so the dashboard never loaded.
+        model = ai_risk_service._get_model()
+        with patch.object(model, "predict", wraps=model.predict) as predict:
+            get_ai_risk_summary(self.db)
+            get_top_ai_risk_vulnerabilities(self.db)
+            get_top_ai_risk_assets(self.db)
+        self.assertEqual(predict.call_count, 3)
+
+    def test_served_model_runs_single_threaded(self):
+        self.assertEqual(ai_risk_service._get_model().n_jobs, 1)
+
     def test_assets_list_is_empty_without_asset_linked_vulnerabilities(self):
         empty = make_test_session()
         self.assertEqual(get_top_ai_risk_assets(empty), [])

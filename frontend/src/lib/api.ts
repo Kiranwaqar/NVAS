@@ -52,6 +52,23 @@ export const clearStoredUser = () => {
   }
 };
 
+// Forget the session on this device.
+export const logout = () => {
+  clearAuthToken();
+  clearStoredUser();
+};
+
+// The token was rejected (expired, or signed with an old key): drop it and
+// send the user to log in again. A 401 from /login itself is just a wrong
+// password and is shown on the form instead.
+function handleUnauthorized(endpoint: string, status: number) {
+  if (status !== 401 || endpoint === "/login" || typeof window === "undefined") return;
+  logout();
+  if (window.location.pathname.startsWith("/app")) {
+    window.location.assign("/login");
+  }
+}
+
 // Generic fetch wrapper
 async function apiCall(
   endpoint: string,
@@ -76,6 +93,7 @@ async function apiCall(
   });
 
   if (!response.ok) {
+    handleUnauthorized(endpoint, response.status);
     const error = await response.json().catch(() => ({}));
     const message =
       typeof error.detail === "string"
@@ -107,6 +125,7 @@ async function rawFetch(endpoint: string, options: RequestInit = {}) {
   });
 
   if (!response.ok) {
+    handleUnauthorized(endpoint, response.status);
     const error = await response.json().catch(() => ({}));
     throw new Error(error.detail || error.message || "API Error");
   }
