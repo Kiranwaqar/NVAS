@@ -69,6 +69,54 @@ function handleUnauthorized(endpoint: string, status: number) {
   }
 }
 
+type ValidationIssue = { type?: string; loc?: (string | number)[]; msg?: string; ctx?: Record<string, unknown> };
+
+const FIELD_NAMES: Record<string, string> = {
+  username: "Username",
+  email: "Email",
+  password: "Password",
+  full_name: "Full name",
+  target: "Target",
+  interval_minutes: "Interval",
+  scan_type: "Scan type",
+};
+
+// One readable sentence for a FastAPI validation issue. Never includes the
+// value that was sent: for a password, that would print the password.
+function describeIssue(issue: ValidationIssue): string {
+  const key = String(issue.loc?.[issue.loc.length - 1] ?? "");
+  const field = FIELD_NAMES[key] ?? (key ? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "Input");
+  const ctx = issue.ctx ?? {};
+  switch (issue.type) {
+    case "string_too_short":
+      return `${field} must be at least ${ctx.min_length} characters.`;
+    case "string_too_long":
+      return `${field} must be at most ${ctx.max_length} characters.`;
+    case "string_pattern_mismatch":
+      return `${field} contains characters that aren't allowed.`;
+    case "missing":
+      return `${field} is required.`;
+    case "extra_forbidden":
+      return `${field} can't be set here.`;
+    default:
+      return `${field}: ${issue.msg ?? "invalid value"}.`;
+  }
+}
+
+// Turn an API error body into a message fit to show a user.
+export function errorMessage(body: unknown, fallback = "Something went wrong. Please try again."): string {
+  if (typeof body === "string" && body) return body;
+  if (body && typeof body === "object") {
+    const { detail, message } = body as { detail?: unknown; message?: unknown };
+    if (typeof detail === "string" && detail) return detail;
+    if (Array.isArray(detail) && detail.length) {
+      return [...new Set(detail.map((issue) => describeIssue(issue as ValidationIssue)))].join(" ");
+    }
+    if (typeof message === "string" && message) return message;
+  }
+  return fallback;
+}
+
 // Generic fetch wrapper
 async function apiCall(
   endpoint: string,
@@ -95,15 +143,7 @@ async function apiCall(
   if (!response.ok) {
     handleUnauthorized(endpoint, response.status);
     const error = await response.json().catch(() => ({}));
-    const message =
-      typeof error.detail === "string"
-        ? error.detail
-        : typeof error.message === "string"
-        ? error.message
-        : typeof error === "string"
-        ? error
-        : JSON.stringify(error.detail || error) || "API Error";
-    throw new Error(message);
+    throw new Error(errorMessage(error));
   }
 
   return response.json();
@@ -127,7 +167,7 @@ async function rawFetch(endpoint: string, options: RequestInit = {}) {
   if (!response.ok) {
     handleUnauthorized(endpoint, response.status);
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || error.message || "API Error");
+    throw new Error(errorMessage(error));
   }
 
   return response;
@@ -163,7 +203,7 @@ export const authAPI = {
     }).then(async (res) => {
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
-        throw new Error(error.detail || "Login failed");
+        throw new Error(errorMessage(error, "Login failed"));
       }
       return res.json();
     });

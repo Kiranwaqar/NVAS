@@ -11,9 +11,25 @@ export const Route = createFileRoute("/register")({
   component: RegisterPage,
 });
 
+// Same rules as the backend's RegisterRequest (backend/app/schemas/auth.py).
+const MIN_PASSWORD = 12;
+const MAX_PASSWORD = 128;
+const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,64}$/;
+
+function validationError(username: string, email: string, pw: string, confirm: string) {
+  if (!USERNAME_PATTERN.test(username)) {
+    return "Username must be 3–64 characters, using only letters, numbers, dots, dashes and underscores.";
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address.";
+  if (pw.length < MIN_PASSWORD) return `Password must be at least ${MIN_PASSWORD} characters.`;
+  if (pw.length > MAX_PASSWORD) return `Password must be at most ${MAX_PASSWORD} characters.`;
+  if (pw !== confirm) return "Passwords do not match.";
+  return null;
+}
+
 function strengthOf(pw: string) {
   let s = 0;
-  if (pw.length >= 8) s++;
+  if (pw.length >= MIN_PASSWORD) s++;
   if (/[A-Z]/.test(pw)) s++;
   if (/[0-9]/.test(pw)) s++;
   if (/[^A-Za-z0-9]/.test(pw)) s++;
@@ -43,15 +59,16 @@ function RegisterPage() {
       return;
     }
 
-    if (pw !== confirm) {
-      setError("Passwords do not match.");
+    const problem = validationError(username.trim(), email.trim(), pw, confirm);
+    if (problem) {
+      setError(problem);
       return;
     }
 
     setLoading(true);
     try {
-      await authAPI.register(username, email, pw, fullName);
-      const response = await authAPI.login(username, pw);
+      await authAPI.register(username.trim(), email.trim(), pw, fullName.trim());
+      const response = await authAPI.login(username.trim(), pw);
       setAuthToken(response.access_token);
       const profile = await authAPI.me();
       setStoredUser({
@@ -108,6 +125,9 @@ function RegisterPage() {
                 {[0, 1, 2, 3].map((i) => (
                   <div key={i} className={`h-1.5 rounded-full ${i < score ? colors[score - 1] : "bg-muted"}`} />
                 ))}
+              </div>
+              <div className={`mt-2 text-xs ${pw && pw.length < MIN_PASSWORD ? "text-danger" : "text-muted-foreground"}`}>
+                At least {MIN_PASSWORD} characters{pw && pw.length < MIN_PASSWORD ? ` (${MIN_PASSWORD - pw.length} more)` : ""}
               </div>
               {confirm && pw !== confirm && <div className="mt-2 text-xs text-danger">Passwords do not match</div>}
             </div>

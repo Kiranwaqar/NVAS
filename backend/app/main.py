@@ -10,6 +10,7 @@ logging.basicConfig(
 )
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from app.database.base import Base
 from app.database.db import engine
@@ -34,6 +35,7 @@ from app.routes.ai_risk import router as ai_risk_router
 from app.routes.scheduled_scans import router as scheduled_scans_router
 from app.routes.search import router as search_router
 from app.services.scheduler_service import start_scheduler
+from app.services.errors import validation_exception_handler
 
 cors_origins = [
     origin.strip()
@@ -45,6 +47,10 @@ cors_origins = [
 
 app = FastAPI(title="NVAS API")
 Base.metadata.create_all(bind=engine)
+
+# 422 responses say what was wrong without sending the rejected value back
+# (for the sign-up form, that value is the password).
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
