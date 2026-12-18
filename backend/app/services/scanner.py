@@ -136,6 +136,29 @@ def build_nmap_arguments(scan_type: str) -> str:
     return f"{mode['flags']} -p {_port_spec(set(top) | set(EXTRA_TCP_PORTS))}"
 
 
+UNFINISHED_STATUSES = ("pending", "running")
+
+
+def fail_interrupted_scans(db) -> int:
+    """Mark scans left "pending" or "running" by a previous process as failed.
+
+    Scans run as background tasks inside the API process, so a restart (a
+    deploy, a crash, or a free host putting the server to sleep) kills any
+    scan in progress before it can record its result. Without this, those
+    scans would show as running forever. Call once at startup, before any
+    new scan can begin. Returns how many scans were marked.
+    """
+    count = (
+        db.query(ScanLog)
+        .filter(ScanLog.status.in_(UNFINISHED_STATUSES))
+        .update({ScanLog.status: "failed"}, synchronize_session=False)
+    )
+    db.commit()
+    if count:
+        logger.warning("Marked %d scan(s) interrupted by a restart as failed", count)
+    return count
+
+
 def get_os(scanner, host):
     try:
         if "osmatch" in scanner[host]:

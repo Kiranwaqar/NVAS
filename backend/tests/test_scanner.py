@@ -18,6 +18,7 @@ from app.services.scanner import (
     SCAN_MODES,
     _port_spec,
     build_nmap_arguments,
+    fail_interrupted_scans,
     get_mac,
     get_os,
     get_vendor,
@@ -290,6 +291,44 @@ class ScanTargetTests(unittest.TestCase):
         scan_target(9999, "192.168.1.10")
         self.assertEqual(FakePortScanner.scans, [])
         self.assertEqual(self._check().query(Asset).count(), 0)
+
+
+class InterruptedScanTests(unittest.TestCase):
+    """A restart kills in-progress scans; startup must not leave them "running" forever."""
+
+    def setUp(self):
+        self.db = make_test_sessionmaker()()
+        self.addCleanup(self.db.close)
+
+    def _statuses(self):
+        self.db.expire_all()
+        return {log.target: log.status for log in self.db.query(ScanLog).all()}
+
+    def test_unfinished_scans_are_marked_failed_and_finished_ones_kept(self):
+        for target, status in [
+            ("10.0.0.1", "running"),
+            ("10.0.0.2", "pending"),
+            ("10.0.0.3", "completed (2 hosts)"),
+            ("10.0.0.4", "failed"),
+            ("10.0.0.5", "running"),
+        ]:
+            self.db.add(ScanLog(target=target, status=status))
+        self.db.commit()
+
+        self.assertEqual(fail_interrupted_scans(self.db), 3)
+        self.assertEqual(self._statuses(), {
+            "10.0.0.1": "failed",
+            "10.0.0.2": "failed",
+            "10.0.0.3": "completed (2 hosts)",
+            "10.0.0.4": "failed",
+            "10.0.0.5": "failed",
+        })
+
+    def test_nothing_to_do(self):
+        self.db.add(ScanLog(target="10.0.0.3", status="completed (1 hosts)"))
+        self.db.commit()
+        self.assertEqual(fail_interrupted_scans(self.db), 0)
+        self.assertEqual(self._statuses(), {"10.0.0.3": "completed (1 hosts)"})
 
 
 if __name__ == "__main__":

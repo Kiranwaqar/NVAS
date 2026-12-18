@@ -35,6 +35,8 @@ from app.routes.ai_risk import router as ai_risk_router
 from app.routes.scheduled_scans import router as scheduled_scans_router
 from app.routes.search import router as search_router
 from app.services.scheduler_service import start_scheduler
+from app.services.scanner import fail_interrupted_scans
+from app.database.db import SessionLocal
 from app.services.errors import validation_exception_handler
 
 cors_origins = [
@@ -77,6 +79,12 @@ app.include_router(search_router)
 
 @app.on_event("startup")
 def on_startup():
+    # No scan survives a restart, so any still "pending"/"running" was cut off.
+    db = SessionLocal()
+    try:
+        fail_interrupted_scans(db)
+    finally:
+        db.close()
     start_scheduler()
 
 
