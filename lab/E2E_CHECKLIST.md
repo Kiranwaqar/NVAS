@@ -2,9 +2,9 @@
 
 Run this against the [practice lab](README.md), logged in as the lab admin unless a step says otherwise. For each step, record **Pass** or **Fail** and notes on anything unexpected (screenshots help). A filled-in copy works as test evidence for the final submission.
 
-Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus the fixes for issues 4 and 8–11 (uncommitted at the time of the run)
+Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus the fixes for issues 4 and 8–11 (uncommitted at the time of the run; committed afterwards as `b093210`)
 
-**How this was run:** every step was checked twice. First through the API with scripts, then in the real frontend (Vite dev server, `VITE_API_URL=http://localhost:8000`) driven by headless Chromium via Playwright, which logged in through the forms, clicked through every page, took screenshots, and recorded every console error and failed request. The browser run found four bugs (issues 8–11), all fixed and re-tested before the final run recorded here.
+**How this was run:** every step was checked twice. First through the API with scripts, then in the real frontend (Vite dev server, `VITE_API_URL=http://localhost:8000`) driven by headless Chromium via Playwright, which logged in through the forms, clicked through every page, took screenshots, and recorded every console error and failed request. The browser run found four bugs (issues 8–11), all fixed and re-tested before the final run recorded here. A later browser check found a fifth (issue 12, fixed and re-tested), and showed that A3 had been passed by mistake the first time.
 
 ## A. Accounts and access
 
@@ -12,7 +12,7 @@ Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus th
 |---|---|---|---|---|
 | A1 | Register a second account (`labviewer`) on the sign-up page | Account created; can log in | Pass | API: `labviewer` created with role `user`. Browser: a new account registered on the sign-up page is logged straight in, and can log in again after logging out |
 | A2 | Log in as `labviewer` and try to start a scan of `172.30.0.10` | Refused: administrator required | Pass | API: 403. Browser: the Live Scan console shows "Admin access required" in red |
-| A3 | As `labviewer`, try to download a report | Refused: administrator required | Pass | API: 403 for all four report types tried. Browser: clicking Download shows "Admin access required" |
+| A3 | As `labviewer`, try to download a report | Refused: administrator required | Pass after fix | API: 403 for all four report types tried. Browser: at first clicking Download showed nothing at all (issue 12; the first browser run wrongly passed this by matching "administrator" in the page subtitle). After the fix it shows an "Admin access required" message, and an admin sees "Security assessment (PDF) downloaded" |
 | A4 | Log out, then open http://localhost:8080/app/dashboard directly | Redirected to login, or no data shown | Pass after fix | Failed at first: Logout did not clear the login token, so the dashboard was still reachable (issue 9). After the fix, Logout clears the session and `/app/dashboard`, `/app/assets/1` and `/app/vulnerabilities` all redirect to the login page with no data shown. An invalid token also redirects to login |
 | A5 | Log in as `labadmin` | Dashboard loads | Pass after fix | Dashboard loads with the lab data. At first it stayed at zero because the AI endpoints took ~27 s each (issue 8) |
 
@@ -96,4 +96,5 @@ The first three rows come from the dry run on 2026-12-03, before this checklist 
 | 9 | A4 | Logout was only a link to `/login`: the token stayed in the browser, so anyone at the same browser could reopen the app still logged in. The `/app` pages also had no login check | High (security) | Fixed (Logout clears the session; `/app` redirects to login without a token; a 401 from the API ends the session) |
 | 10 | B7 | Scan history on the Live Scan page showed the current time for every scan (it read fields the API doesn't send), and all dates were off by the browser's UTC offset (the API sends UTC without a timezone) | Medium | Fixed (read `started_at`; treat API times as UTC) |
 | 11 | C2 | A quick rescan (no OS detection) reset a known OS to "Unknown"; seen after the E1 schedule rescanned Apache | Medium | Fixed (a rescan only overwrites OS, MAC, vendor and hostname with values it actually found) |
+| 12 | A3 | The Reports page reports success and failure with pop-up (toast) messages, but the component that displays them was never added to the app, so a refused download, and a successful one, showed nothing | Medium | Fixed (toast display added to the app root, following the dark/light theme); re-tested in the browser |
 | | | | | |

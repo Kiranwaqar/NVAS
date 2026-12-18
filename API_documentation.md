@@ -91,6 +91,32 @@ Response:
 }
 ```
 
+The token is valid for 2 hours.
+
+---
+
+# Current User
+
+Endpoint:
+
+GET /me
+
+Description:
+Returns the logged-in user's account details. Used by the frontend to show the user's name and role.
+
+Response:
+
+```json
+{
+  "username": "labadmin",
+  "email": "labadmin@example.com",
+  "full_name": "Lab Admin",
+  "role": "admin"
+}
+```
+
+Roles: `user` can view data; `admin` can also scan, schedule, delete assets and download reports.
+
 ---
 
 # 3. Start Network Scan
@@ -286,6 +312,44 @@ Response:
 
 ---
 
+# Asset Details
+
+Endpoint:
+
+GET /assets/{asset_id}/details
+
+Description:
+Everything about one asset in a single call: its fields, a severity summary, its open ports and its vulnerabilities. Returns 404 if the asset doesn't exist.
+
+Response (shortened):
+
+```json
+{
+  "id": 1,
+  "ip_address": "172.30.0.10",
+  "hostname": "web-apache",
+  "os": "Linux 4.15 - 5.19",
+  "risk_score": 100.0,
+  "risk_level": "CRITICAL",
+  "summary": {
+    "open_ports": 1,
+    "vulnerabilities": 100,
+    "critical": 21,
+    "high": 51,
+    "medium": 25,
+    "low": 3
+  },
+  "ports": [
+    { "id": 3, "port": 80, "service": "http", "state": "open" }
+  ],
+  "vulnerabilities": [
+    { "id": 7, "cve": "CVE-2021-41773", "product": "Apache httpd", "version": "2.4.49", "severity": "CRITICAL" }
+  ]
+}
+```
+
+---
+
 # 9. Assets Summary
 
 Endpoint:
@@ -376,10 +440,99 @@ failed
 
 ---
 
-# Reports
+# Vulnerabilities
 
 Protected:
 Yes
+
+---
+
+# List Vulnerabilities
+
+Endpoint:
+
+GET /vulnerabilities/
+
+Description:
+Lists stored vulnerabilities, with optional filters, sorting and pagination.
+
+Query parameters (all optional):
+
+| Name     | Type   | Meaning |
+|----------|--------|---------|
+| severity | string | CRITICAL, HIGH, MEDIUM or LOW |
+| asset_id | int    | Only this asset's vulnerabilities |
+| cve      | string | CVE ID contains this text |
+| product  | string | Product name contains this text |
+| version  | string | Version contains this text |
+| min_cvss | float  | CVSS at least this |
+| max_cvss | float  | CVSS at most this |
+| sort     | string | `cvss`, `epss` or `date` (highest or newest first) |
+| page     | int    | Page number, default 1 |
+| limit    | int    | Results per page, 1–100, default 10 |
+
+Response:
+
+```json
+{
+  "page": 1,
+  "limit": 10,
+  "total": 140,
+  "returned": 10,
+  "data": [
+    {
+      "id": 7,
+      "asset_id": 1,
+      "port_id": 3,
+      "cve_id": "CVE-2021-41773",
+      "product": "Apache httpd",
+      "version": "2.4.49",
+      "cvss_score": 9.8,
+      "severity": "CRITICAL",
+      "epss_score": 0.9999,
+      "epss_percentile": 1.0,
+      "description": "A flaw was found in a change made to path normalization in Apache HTTP Server 2.4.49...",
+      "published_date": "2021-10-05T09:15:07.593",
+      "created_at": "2026-12-06T10:20:31"
+    }
+  ]
+}
+```
+
+---
+
+# Get Single Vulnerability
+
+Endpoint:
+
+GET /vulnerabilities/{vulnerability_id}
+
+Description:
+One vulnerability with the asset and port it affects. Returns 404 if it doesn't exist.
+
+Response (shortened):
+
+```json
+{
+  "id": 7,
+  "cve": "CVE-2021-41773",
+  "severity": "CRITICAL",
+  "cvss": 9.8,
+  "epss": 0.9999,
+  "epss_percentile": 1.0,
+  "product": "Apache httpd",
+  "version": "2.4.49",
+  "asset": { "id": 1, "hostname": "web-apache", "ip_address": "172.30.0.10", "risk_score": 100.0, "risk_level": "CRITICAL" },
+  "port": { "id": 3, "port": 80, "service": "http", "state": "open" }
+}
+```
+
+---
+
+# Reports
+
+Protected:
+Yes. Admin only: other users get 403.
 
 ---
 
@@ -412,7 +565,20 @@ Endpoint:
 GET /reports/pdf
 
 Response:
-Downloads PDF report.
+Downloads the security assessment PDF: scope and scan history, executive summary with key findings, severity and risk charts, highest-risk assets and vulnerabilities, and the asset inventory. Named `scanvas-assessment-YYYY-MM-DD.pdf`.
+
+---
+
+# 16. Vulnerability Reports
+
+Endpoints:
+
+GET /reports/vulnerabilities/json
+GET /reports/vulnerabilities/csv
+GET /reports/vulnerabilities/pdf
+
+Response:
+Downloads every vulnerability with its asset and port. The PDF adds the same summary as the assessment report, then a detail card for each vulnerability, most severe first. Named `scanvas-vulnerabilities-YYYY-MM-DD.pdf`.
 
 ---
 

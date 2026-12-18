@@ -245,20 +245,17 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 - A frontend wired entirely to real backend data — dashboard, AI risk, asset views, analytics, scan page (with scan-mode selection and scheduling UI), reports, and vulnerability views. Pages and widgets with no backing API (network topology, notifications, remediation, most of settings) were removed rather than left showing fake data.
 - Security hardening: administrator-only scans/scheduling/deletion/reports, authenticated data access, CORS configuration, scan-network allowlisting, scan-size limits, and focused security tests.
 - Verified the frontend builds cleanly for both local development and Vercel deployment (`nitro: { preset: "vercel" }`), with zero TypeScript errors.
+- Security-assessment and vulnerability PDF reports with an executive summary, automatically written key findings, severity and risk charts, ranked tables, timestamps and page numbers.
+- 127 automated backend tests, run by GitHub Actions on every push together with the frontend type-check and build.
+- End-to-end testing (2026-12-06): every step of the [checklist](lab/E2E_CHECKLIST.md) passes in the [practice lab](lab/README.md), checked through the API and in a real browser. The runs found 12 issues; 9 are fixed, including only the 5 oldest CVEs being fetched, nginx and Redis CVEs missed because of vendor renames, Redis's port not being scanned, AI risk pages taking ~27 s to load, Logout not actually logging out, wrong scan times, quick rescans erasing a known OS, and the Reports page's messages never appearing.
 
-### Still to do before final submission
+### Known limitations
 
-1. Build backend support for network topology, notifications, remediation, and settings — currently removed from the frontend entirely since no API exists for them.
-2. Add production database backup guidance. (The admin-setup script is done: `python -m app.create_admin`.)
-3. ~~Expand automated tests~~ Done: the scanner, risk calculation, AI model, NVD/EPSS caching, and scheduled scans now have tests (127 in total).
-4. ~~Add CI~~ Done: GitHub Actions runs backend tests and the frontend type-check and build. Still to do: fix the existing frontend lint errors (`npx eslint .` reports 20), then add lint to CI.
-5. ~~Improve the PDF report~~ Done: scan metadata, executive summary and key findings, severity and risk charts, ranked tables, timestamps, and page numbers.
-6. ~~End-to-end testing~~ Done (2026-12-06): every step of the [checklist](lab/E2E_CHECKLIST.md) passes in the [practice lab](lab/README.md), checked through the API and in the browser. The runs found 7 bugs, all fixed: only the 5 oldest CVEs fetched, nginx and Redis CVEs missed because of vendor renames, Redis's port not scanned, AI risk pages taking ~27 s to load, Logout not actually logging out, wrong scan times, and quick rescans erasing a known OS. Three low-severity issues are recorded there and left open.
-7. Prepare final submission material: architecture diagram, ERD, screenshots, test evidence, deployment guide, presentation slides, and a short demo script.
-
-### Recommended next step
-
-Prepare the submission material (item 7); the filled-in [E2E checklist](lab/E2E_CHECKLIST.md) is ready to use as test evidence. Keep CI green: add tests alongside new features.
+- **Not built:** network topology, notifications, remediation advice and most settings. These were removed from the frontend rather than left showing fake data.
+- **Three low-severity issues** from end-to-end testing are open and documented in the [checklist](lab/E2E_CHECKLIST.md): services without a version get no CVE lookup, a port's product and version aren't stored on the port itself, and CSV/JSON downloads have no date in their names.
+- **Scaling:** the scan rate limit is kept in memory (it resets on restart and isn't shared between processes), and scans run inside the web process. Heavy use would need a task queue and a shared rate limiter.
+- **Code style:** `npx eslint .` in `frontend/` reports 20 errors, all uses of the TypeScript `any` type, so lint isn't part of CI yet.
+- **Backups:** use your database provider's automatic backups; no backup tooling is included.
 
 ## License
 
