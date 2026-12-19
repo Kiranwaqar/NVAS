@@ -118,7 +118,7 @@ function Landing() {
                   <div className="flex items-center gap-2 text-success"><Zap className="h-3.5 w-3.5" /> Nmap-powered</div>
                 </div>
               </div>
-              <div className="absolute -bottom-6 -left-6 hidden rounded-2xl border border-border glass p-4 sm:block animate-float">
+              <div className="absolute bottom-24 -left-6 hidden rounded-2xl border border-border glass p-4 sm:block animate-float">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Known Exploited</div>
                 <div className="mt-1 text-2xl font-bold text-success">CISA KEV</div>
               </div>
