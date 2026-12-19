@@ -15,6 +15,9 @@ against the database in DATABASE_URL (local .env, or the Render shell):
 
     # Demote an admin back to a normal user
     python -m app.create_admin alice --demote
+
+    # Forgotten password: set a new one (prompted) and make sure alice is an admin
+    python -m app.create_admin alice --reset-password
 """
 
 import argparse
@@ -30,6 +33,9 @@ from app.services.auth import hash_password
 from app.models.user import User
 
 PASSWORD_ENV_VAR = "NVAS_ADMIN_PASSWORD"
+# Same limits as RegisterRequest.password in app/schemas/auth.py.
+MIN_PASSWORD_LENGTH = 12
+MAX_PASSWORD_LENGTH = 128
 
 
 class AdminSetupError(Exception):
@@ -103,6 +109,28 @@ def demote_admin(db: Session, username: str) -> str:
     return "demoted"
 
 
+def reset_password(db: Session, username: str, password: str) -> str:
+    """Set a new password for an existing account and make sure it's an admin.
+
+    For an admin who has forgotten their password: the app has no email-based
+    reset, so this is done by someone with database access. Returns "reset".
+    """
+    user = db.query(User).filter(User.username == username).first()
+    if user is None:
+        raise AdminSetupError(f"No user named '{username}' exists.")
+
+    # Same password rules as public registration.
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        raise AdminSetupError(
+            f"Password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters."
+        )
+
+    user.hashed_password = hash_password(password)
+    user.role = "admin"
+    db.commit()
+    return "reset"
+
+
 def _read_password() -> str:
     from_env = os.getenv(PASSWORD_ENV_VAR)
     if from_env:
@@ -126,6 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--email", help="create the account with this email if it doesn't exist")
     parser.add_argument("--full-name", help="full name for a newly created account")
     parser.add_argument("--demote", action="store_true", help="remove admin rights instead")
+    parser.add_argument(
+        "--reset-password",
+        action="store_true",
+        help="set a new password for an existing account (and make it an admin)",
+    )
     args = parser.parse_args(argv)
 
     # Imported here so `--help` works without a database configured.
@@ -137,7 +170,14 @@ def main(argv: list[str] | None = None) -> int:
 
     db = SessionLocal()
     try:
-        if args.demote:
+        if args.reset_password:
+            if not db.query(User).filter(User.username == args.username).first():
+                raise AdminSetupError(f"No user named '{args.username}' exists.")
+            outcome = reset_password(db, args.username, _read_password())
+            messages = {
+                "reset": f"New password set for '{args.username}', who is an administrator.",
+            }
+        elif args.demote:
             outcome = demote_admin(db, args.username)
             messages = {
                 "demoted": f"'{args.username}' is no longer an administrator.",

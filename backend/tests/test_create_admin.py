@@ -1,6 +1,6 @@
 import unittest
 
-from app.create_admin import AdminSetupError, demote_admin, make_admin
+from app.create_admin import AdminSetupError, demote_admin, make_admin, reset_password
 from app.models.user import User
 from app.services.auth import verify_password
 
@@ -61,6 +61,24 @@ class CreateAdminTests(unittest.TestCase):
         self.assertEqual(self._role("alice"), "user")
         self.assertEqual(demote_admin(self.db, "alice"), "unchanged")
 
+
+    def test_reset_password_sets_a_new_hash_and_makes_admin(self):
+        make_admin(self.db, "bob", "bob@example.com", STRONG_PASSWORD)
+        demote_admin(self.db, "bob")
+        self.assertEqual(reset_password(self.db, "bob", "a-brand-new-password"), "reset")
+        bob = self.db.query(User).filter(User.username == "bob").one()
+        self.assertEqual(bob.role, "admin")
+        self.assertTrue(verify_password("a-brand-new-password", bob.hashed_password))
+        self.assertFalse(verify_password(STRONG_PASSWORD, bob.hashed_password))
+
+    def test_reset_password_refuses_unknown_users_and_short_passwords(self):
+        with self.assertRaises(AdminSetupError):
+            reset_password(self.db, "nobody", "a-brand-new-password")
+        make_admin(self.db, "bob", "bob@example.com", STRONG_PASSWORD)
+        with self.assertRaises(AdminSetupError):
+            reset_password(self.db, "bob", "short")
+        bob = self.db.query(User).filter(User.username == "bob").one()
+        self.assertTrue(verify_password(STRONG_PASSWORD, bob.hashed_password))  # unchanged
 
 if __name__ == "__main__":
     unittest.main()
