@@ -17,9 +17,9 @@ import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAnalyticsRouteImport } from './routes/app.analytics'
 import { Route as AppAssetsRouteImport } from './routes/app.assets'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
+import { Route as AppExploitPredictionRouteImport } from './routes/app.exploit-prediction'
 import { Route as AppProfileRouteImport } from './routes/app.profile'
 import { Route as AppReportsRouteImport } from './routes/app.reports'
-import { Route as AppRiskRouteImport } from './routes/app.risk'
 import { Route as AppScanRouteImport } from './routes/app.scan'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppVulnerabilitiesRouteImport } from './routes/app.vulnerabilities'
@@ -66,6 +66,11 @@ const AppDashboardRoute = AppDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AppRoute,
 } as any)
+const AppExploitPredictionRoute = AppExploitPredictionRouteImport.update({
+  id: '/exploit-prediction',
+  path: '/exploit-prediction',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -74,11 +79,6 @@ const AppProfileRoute = AppProfileRouteImport.update({
 const AppReportsRoute = AppReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRiskRoute = AppRiskRouteImport.update({
-  id: '/risk',
-  path: '/risk',
   getParentRoute: () => AppRoute,
 } as any)
 const AppScanRoute = AppScanRouteImport.update({
@@ -115,9 +115,9 @@ export interface FileRoutesByFullPath {
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/assets': typeof AppAssetsRouteWithChildren
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/exploit-prediction': typeof AppExploitPredictionRoute
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
-  '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
@@ -131,9 +131,9 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/exploit-prediction': typeof AppExploitPredictionRoute
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
-  '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
@@ -150,9 +150,9 @@ export interface FileRoutesById {
   '/app/analytics': typeof AppAnalyticsRoute
   '/app/assets': typeof AppAssetsRouteWithChildren
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/exploit-prediction': typeof AppExploitPredictionRoute
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
-  '/app/risk': typeof AppRiskRoute
   '/app/scan': typeof AppScanRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
@@ -170,9 +170,9 @@ export interface FileRouteTypes {
     | '/app/analytics'
     | '/app/assets'
     | '/app/dashboard'
+    | '/app/exploit-prediction'
     | '/app/profile'
     | '/app/reports'
-    | '/app/risk'
     | '/app/scan'
     | '/app/settings'
     | '/app/vulnerabilities'
@@ -186,9 +186,9 @@ export interface FileRouteTypes {
     | '/register'
     | '/app/analytics'
     | '/app/dashboard'
+    | '/app/exploit-prediction'
     | '/app/profile'
     | '/app/reports'
-    | '/app/risk'
     | '/app/scan'
     | '/app/settings'
     | '/app/vulnerabilities'
@@ -204,9 +204,9 @@ export interface FileRouteTypes {
     | '/app/analytics'
     | '/app/assets'
     | '/app/dashboard'
+    | '/app/exploit-prediction'
     | '/app/profile'
     | '/app/reports'
-    | '/app/risk'
     | '/app/scan'
     | '/app/settings'
     | '/app/vulnerabilities'
@@ -280,6 +280,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDashboardRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/exploit-prediction': {
+      id: '/app/exploit-prediction'
+      path: '/exploit-prediction'
+      fullPath: '/app/exploit-prediction'
+      preLoaderRoute: typeof AppExploitPredictionRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/profile': {
       id: '/app/profile'
       path: '/profile'
@@ -292,13 +299,6 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/app/reports'
       preLoaderRoute: typeof AppReportsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/risk': {
-      id: '/app/risk'
-      path: '/risk'
-      fullPath: '/app/risk'
-      preLoaderRoute: typeof AppRiskRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/scan': {
@@ -357,9 +357,9 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAssetsRoute: typeof AppAssetsRouteWithChildren
   AppDashboardRoute: typeof AppDashboardRoute
+  AppExploitPredictionRoute: typeof AppExploitPredictionRoute
   AppProfileRoute: typeof AppProfileRoute
   AppReportsRoute: typeof AppReportsRoute
-  AppRiskRoute: typeof AppRiskRoute
   AppScanRoute: typeof AppScanRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppVulnerabilitiesRoute: typeof AppVulnerabilitiesRoute
@@ -370,9 +370,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAssetsRoute: AppAssetsRouteWithChildren,
   AppDashboardRoute: AppDashboardRoute,
+  AppExploitPredictionRoute: AppExploitPredictionRoute,
   AppProfileRoute: AppProfileRoute,
   AppReportsRoute: AppReportsRoute,
-  AppRiskRoute: AppRiskRoute,
   AppScanRoute: AppScanRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppVulnerabilitiesRoute: AppVulnerabilitiesRoute,

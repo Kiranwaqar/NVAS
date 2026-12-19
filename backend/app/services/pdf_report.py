@@ -3,13 +3,18 @@
 Two reports share one layout:
 
 * the **assessment report** (GET /reports/pdf): scope and scan history, an
-  executive summary with key findings, severity / risk charts, the highest-risk
-  assets and vulnerabilities, and the full asset inventory;
+  executive summary with key findings, severity charts, the priority assets
+  and vulnerabilities, and the full asset inventory;
 * the **vulnerability report** (GET /reports/vulnerabilities/pdf): the same
   summary followed by a detail card for every vulnerability.
 
 `collect_report_data` gathers every number from the database (and is what the
 tests check); `build_*_pdf` only lays that data out and returns PDF bytes.
+
+Only standard measures are reported, with no combined risk score: CVSS
+severity (FIRST CVSS v3.1), EPSS (FIRST) and CISA KEV status. Priority order
+puts KEV-listed vulnerabilities first (CISA BOD 22-01), then CVSS. Each
+report ends with a methodology section naming these sources.
 All text that comes from scans or NVD is escaped before it reaches ReportLab,
 whose paragraph markup would otherwise choke on CVE descriptions such as
 "... via a <script> tag".
@@ -51,8 +56,8 @@ from app.models.vulnerability import Vulnerability
 # ---------------------------------------------------------------------------
 
 SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
-RISK_LEVELS = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-LIKELY_EXPLOITED_EPSS = 0.5  # EPSS >= 50%: high probability of exploitation in the next 30 days
+# An asset's most severe finding; NONE when it has no vulnerabilities.
+ASSET_SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE"]
 TOP_N = 10
 
 
@@ -61,9 +66,9 @@ def _severity(value) -> str:
     return value if value in SEVERITIES else "UNKNOWN"
 
 
-def _risk_level(value) -> str:
+def _asset_severity(value) -> str:
     value = (value or "").upper()
-    return value if value in RISK_LEVELS else "LOW"
+    return value if value in ASSET_SEVERITIES else "NONE"
 
 
 @dataclass
@@ -77,8 +82,9 @@ class AssetRow:
     last_seen: datetime | None
     open_ports: int
     vulnerability_count: int
-    risk_score: float
-    risk_level: str
+    highest_cvss: float | None
+    highest_severity: str
+    known_exploited: int
 
 
 @dataclass
@@ -89,6 +95,9 @@ class VulnerabilityRow:
     cvss: float | None
     epss: float | None
     epss_percentile: float | None
+    kev_date_added: str
+    cvss_vector: str
+    cwe_id: str
     product: str
     version: str
     published: str
@@ -115,18 +124,28 @@ class ReportData:
     open_ports: int
     # Derived summaries
     severity_counts: dict[str, int] = field(default_factory=dict)
-    risk_level_counts: dict[str, int] = field(default_factory=dict)
+    asset_severity_counts: dict[str, int] = field(default_factory=dict)
     average_cvss: float = 0.0
-    likely_exploited: int = 0
+    known_exploited: int = 0
     top_products: list[tuple[str, int]] = field(default_factory=list)
 
     @property
-    def assets_at_high_risk(self) -> int:
-        return self.risk_level_counts.get("CRITICAL", 0) + self.risk_level_counts.get("HIGH", 0)
+    def assets_with_critical_or_high(self) -> int:
+        return (self.asset_severity_counts.get("CRITICAL", 0)
+                + self.asset_severity_counts.get("HIGH", 0))
+
+    @property
+    def assets_with_known_exploited(self) -> int:
+        return sum(1 for a in self.assets if a.known_exploited)
 
     @property
     def top_assets(self) -> list[AssetRow]:
-        return sorted(self.assets, key=lambda a: (-a.risk_score, _ip_sort_key(a.ip_address)))[:TOP_N]
+        """Priority order: assets with CISA KEV findings first, then highest CVSS."""
+        return sorted(
+            self.assets,
+            key=lambda a: (-a.known_exploited, -(a.highest_cvss if a.highest_cvss is not None else -1),
+                           _ip_sort_key(a.ip_address)),
+        )[:TOP_N]
 
     @property
     def top_vulnerabilities(self) -> list[VulnerabilityRow]:
@@ -138,6 +157,23 @@ class ReportData:
             return ["No assets have been discovered yet. Run a scan to populate this report."]
 
         findings = []
+
+        if self.known_exploited:
+            n = self.known_exploited
+            hosts = self.assets_with_known_exploited
+            findings.append(
+                f"{n} {_noun(n, 'vulnerability is', 'vulnerabilities are')} in CISA's Known "
+                f"Exploited Vulnerabilities catalog (confirmed exploitation in the wild), on "
+                f"{hosts} {_noun(hosts, 'asset', 'assets')}. CISA BOD 22-01 requires US "
+                f"federal agencies to remediate these by set deadlines, and CISA recommends "
+                f"that all organizations prioritize them."
+            )
+        elif self.vulnerabilities:
+            findings.append(
+                "None of the vulnerabilities found is in CISA's Known Exploited "
+                "Vulnerabilities catalog."
+            )
+
         crit = self.severity_counts.get("CRITICAL", 0)
         high = self.severity_counts.get("HIGH", 0)
         if crit or high:
@@ -147,32 +183,35 @@ class ReportData:
                 f"{crit} critical and {high} high-severity "
                 f"{_noun(crit + high, 'vulnerability', 'vulnerabilities')} "
                 f"{'affects' if crit + high == 1 else 'affect'} "
-                f"{affected} {_noun(affected, 'asset', 'assets')}. Remediate these first."
+                f"{affected} {_noun(affected, 'asset', 'assets')}."
             )
         elif self.vulnerabilities:
             findings.append("No critical or high-severity vulnerabilities were found.")
         else:
             findings.append("No known vulnerabilities were matched to the discovered services.")
 
-        if self.likely_exploited:
-            n = self.likely_exploited
-            findings.append(
-                f"{n} {_noun(n, 'vulnerability has', 'vulnerabilities have')} an EPSS score of "
-                f"{LIKELY_EXPLOITED_EPSS:.0%} or more, meaning exploitation in the wild is likely."
-            )
+        with_epss = [v for v in self.vulnerabilities if v.epss is not None]
+        if with_epss:
+            top = max(with_epss, key=lambda v: v.epss)
+            if top.epss > 0:
+                findings.append(
+                    f"The highest EPSS score is {_fmt_pct(top.epss)} ({top.cve_id} on {top.asset_label}): "
+                    f"FIRST's estimated probability of exploitation activity in the next 30 days."
+                )
 
         worst = self.top_assets[0]
-        if worst.risk_score > 0:
+        if worst.highest_cvss is not None:
             findings.append(
-                f"The most exposed asset is {worst.hostname or worst.ip_address} "
-                f"({worst.ip_address}), with a risk score of {worst.risk_score:.1f}/100 "
-                f"({worst.risk_level})."
+                f"The top-priority asset is {worst.hostname or worst.ip_address} "
+                f"({worst.ip_address}): highest CVSS {worst.highest_cvss:.1f} "
+                f"({worst.highest_severity}), {worst.known_exploited} known-exploited "
+                f"{_noun(worst.known_exploited, 'vulnerability', 'vulnerabilities')}."
             )
 
-        n = self.assets_at_high_risk
+        n = self.assets_with_critical_or_high
         findings.append(
             f"{n} of {len(self.assets)} {_noun(len(self.assets), 'asset', 'assets')} "
-            f"{'is' if n == 1 else 'are'} rated HIGH or CRITICAL risk, with "
+            f"{'has' if n == 1 else 'have'} at least one HIGH or CRITICAL vulnerability, with "
             f"{self.open_ports} open {_noun(self.open_ports, 'port', 'ports')} in total."
         )
 
@@ -190,10 +229,12 @@ def _noun(count: int, singular: str, plural: str) -> str:
 
 
 def _rank_vulnerabilities(rows: list[VulnerabilityRow]) -> list[VulnerabilityRow]:
+    """Priority order: CISA KEV first (BOD 22-01), then severity, CVSS and EPSS."""
     order = {s: i for i, s in enumerate(SEVERITIES)}
     return sorted(
         rows,
-        key=lambda v: (order[v.severity], -(v.cvss or 0.0), -(v.epss or 0.0), v.cve_id),
+        key=lambda v: (not v.kev_date_added, order[v.severity], -(v.cvss or 0.0),
+                       -(v.epss or 0.0), v.cve_id),
     )
 
 
@@ -233,8 +274,9 @@ def collect_report_data(db: Session, generated_by: str, now: datetime | None = N
             last_seen=a.last_seen,
             open_ports=open_ports_by_asset.get(a.id, 0),
             vulnerability_count=vulns_by_asset.get(a.id, 0),
-            risk_score=float(a.risk_score or 0.0),
-            risk_level=_risk_level(a.risk_level),
+            highest_cvss=a.highest_cvss,
+            highest_severity=_asset_severity(a.highest_severity),
+            known_exploited=a.known_exploited_count or 0,
         )
         for a in assets
     ]
@@ -251,6 +293,9 @@ def collect_report_data(db: Session, generated_by: str, now: datetime | None = N
                 cvss=v.cvss_score,
                 epss=v.epss_score,
                 epss_percentile=v.epss_percentile,
+                kev_date_added=v.kev_date_added or "",
+                cvss_vector=v.cvss3_vector or v.cvss2_vector or "",
+                cwe_id=v.cwe_id or "",
                 product=v.product or "",
                 version=v.version or "",
                 published=(v.published_date or "")[:10],
@@ -284,9 +329,11 @@ def collect_report_data(db: Session, generated_by: str, now: datetime | None = N
         vulnerabilities=vuln_rows,
         open_ports=sum(open_ports_by_asset.values()),
         severity_counts={s: sum(v.severity == s for v in vuln_rows) for s in SEVERITIES},
-        risk_level_counts={r: sum(a.risk_level == r for a in asset_rows) for r in RISK_LEVELS},
+        asset_severity_counts={
+            s: sum(a.highest_severity == s for a in asset_rows) for s in ASSET_SEVERITIES
+        },
         average_cvss=round(sum(scored) / len(scored), 1) if scored else 0.0,
-        likely_exploited=sum((v.epss or 0.0) >= LIKELY_EXPLOITED_EPSS for v in vuln_rows),
+        known_exploited=sum(1 for v in vuln_rows if v.kev_date_added),
         top_products=Counter(
             f"{v.product} {v.version}".strip() for v in vuln_rows if v.product
         ).most_common(5),
@@ -308,6 +355,7 @@ LEVEL_COLORS = {
     "MEDIUM": colors.HexColor("#CA8A04"),
     "LOW": colors.HexColor("#16A34A"),
     "UNKNOWN": colors.HexColor("#94A3B8"),
+    "NONE": colors.HexColor("#94A3B8"),
 }
 
 _base = getSampleStyleSheet()
@@ -348,6 +396,11 @@ def _fmt_dt(value: datetime | None) -> str:
 
 def _fmt_num(value, digits=1) -> str:
     return "-" if value is None else f"{value:.{digits}f}"
+
+
+def _fmt_pct(p: float) -> str:
+    """A probability as a percentage, never rounded up to a certainty."""
+    return ">99.9%" if 0.9995 <= p < 1 else f"{p:.1%}"
 
 
 def _level_cell(level: str) -> Paragraph:
@@ -517,7 +570,6 @@ def _summary_section(data: ReportData, title: str) -> list:
     ]
 
     # Executive summary
-    worst = data.top_assets[0].risk_score if data.assets else 0.0
     story += [
         Paragraph("Executive summary", STYLES["h2"]),
         _stat_grid([
@@ -527,8 +579,8 @@ def _summary_section(data: ReportData, title: str) -> list:
             ("Average CVSS", _fmt_num(data.average_cvss)),
             ("Critical", str(data.severity_counts.get("CRITICAL", 0))),
             ("High", str(data.severity_counts.get("HIGH", 0))),
-            ("Assets at high/critical risk", str(data.assets_at_high_risk)),
-            ("Highest asset risk", f"{worst:.0f}/100"),
+            ("Known exploited (CISA KEV)", str(data.known_exploited)),
+            ("Assets with high/critical findings", str(data.assets_with_critical_or_high)),
         ]),
         Spacer(1, 4 * mm),
         Paragraph("Key findings", STYLES["h3"]),
@@ -540,39 +592,74 @@ def _summary_section(data: ReportData, title: str) -> list:
         [[
             _bar_chart("Vulnerabilities by severity", SEVERITIES,
                        [data.severity_counts.get(s, 0) for s in SEVERITIES]),
-            _bar_chart("Assets by risk level", RISK_LEVELS,
-                       [data.risk_level_counts.get(r, 0) for r in RISK_LEVELS], horizontal=True),
+            _bar_chart("Assets by most severe finding", ASSET_SEVERITIES,
+                       [data.asset_severity_counts.get(s, 0) for s in ASSET_SEVERITIES],
+                       horizontal=True),
         ]],
         colWidths=[CONTENT_W / 2] * 2,
     )
-    story += [Spacer(1, 4 * mm), KeepTogether([Paragraph("Risk overview", STYLES["h2"]), charts])]
+    story += [Spacer(1, 4 * mm), KeepTogether([Paragraph("Severity overview", STYLES["h2"]), charts])]
     return story
 
 
 def _top_assets_table(data: ReportData) -> list:
-    story = [Paragraph("Highest-risk assets", STYLES["h2"])]
+    story = [
+        Paragraph("Priority assets", STYLES["h2"]),
+        _p("Assets with known-exploited (CISA KEV) vulnerabilities first, then by highest CVSS.",
+           "muted"),
+    ]
     if not data.assets:
         return story + [_p("No assets discovered yet.", "muted")]
     rows = [
         [a.ip_address, a.hostname or "-", a.os, str(a.open_ports), str(a.vulnerability_count),
-         _fmt_num(a.risk_score), _level_cell(a.risk_level)]
+         str(a.known_exploited), _fmt_num(a.highest_cvss), _level_cell(a.highest_severity)]
         for a in data.top_assets
     ]
-    return story + [_table(["IP address", "Hostname", "OS", "Open ports", "Vulns", "Risk", "Level"],
-                           rows, [0.15, 0.2, 0.23, 0.1, 0.08, 0.1, 0.14])]
+    return story + [_table(
+        ["IP address", "Hostname", "OS", "Open ports", "Vulns", "KEV", "Top CVSS", "Severity"],
+        rows, [0.14, 0.17, 0.2, 0.09, 0.07, 0.07, 0.11, 0.15],
+    )]
 
 
 def _top_vulns_table(data: ReportData) -> list:
-    story = [Paragraph("Most severe vulnerabilities", STYLES["h2"])]
+    story = [
+        Paragraph("Priority vulnerabilities", STYLES["h2"]),
+        _p("Known-exploited (CISA KEV) first, then by severity and CVSS.", "muted"),
+    ]
     if not data.vulnerabilities:
         return story + [_p("No vulnerabilities recorded.", "muted")]
     rows = [
         [v.cve_id, _level_cell(v.severity), _fmt_num(v.cvss), _fmt_num(v.epss, 3),
+         "Yes" if v.kev_date_added else "No",
          f"{v.product} {v.version}".strip() or "-", v.asset_label, v.port_label]
         for v in data.top_vulnerabilities
     ]
-    return story + [_table(["CVE", "Severity", "CVSS", "EPSS", "Product", "Asset", "Port"],
-                           rows, [0.16, 0.11, 0.07, 0.08, 0.2, 0.25, 0.13])]
+    return story + [_table(["CVE", "Severity", "CVSS", "EPSS", "KEV", "Product", "Asset", "Port"],
+                           rows, [0.15, 0.11, 0.07, 0.08, 0.06, 0.18, 0.23, 0.12])]
+
+
+METHODOLOGY = [
+    "<b>Severity:</b> each vulnerability's CVSS base score and qualitative rating as published "
+    "by NVD (FIRST, CVSS v3.1 Specification, section 5: Low 0.1-3.9, Medium 4.0-6.9, "
+    "High 7.0-8.9, Critical 9.0-10.0; CVEs scored only with CVSS v2 carry NVD's v2 rating).",
+    "<b>Exploit likelihood:</b> FIRST's Exploit Prediction Scoring System (EPSS), the estimated "
+    "probability of exploitation activity in the next 30 days.",
+    "<b>Known exploitation:</b> CISA's Known Exploited Vulnerabilities (KEV) catalog, as reported "
+    "in each CVE's NVD record.",
+    "<b>Asset summary:</b> an asset's highest CVSS score, its most severe rating and its number of "
+    "KEV-listed vulnerabilities. No combined or weighted risk score is calculated.",
+    "<b>Priority order:</b> KEV-listed vulnerabilities first, then by severity and CVSS. KEV "
+    "first follows CISA Binding Operational Directive 22-01, which requires US federal agencies "
+    "to remediate KEV-listed vulnerabilities by set deadlines and which CISA recommends to all "
+    "organizations. Ordering the rest by CVSS is a common convention; CVSS measures severity, "
+    "not risk, so EPSS is reported beside it.",
+]
+
+
+def _methodology_section() -> list:
+    return [Paragraph("Methodology and sources", STYLES["h2"])] + [
+        Paragraph(item, STYLES["bullet"], bulletText="•") for item in METHODOLOGY
+    ]
 
 
 def _render(story: list, data: ReportData, title: str) -> bytes:
@@ -601,15 +688,17 @@ def build_assessment_pdf(data: ReportData) -> bytes:
     if data.assets:
         rows = [
             [a.ip_address, a.hostname or "-", a.os, a.vendor, a.status, str(a.open_ports),
-             _fmt_dt(a.last_seen), _level_cell(a.risk_level)]
+             _fmt_dt(a.last_seen), _level_cell(a.highest_severity)]
             for a in data.assets
         ]
         story.append(_table(
-            ["IP address", "Hostname", "OS", "Vendor", "Status", "Open ports", "Last seen", "Risk"],
+            ["IP address", "Hostname", "OS", "Vendor", "Status", "Open ports", "Last seen",
+             "Severity"],
             rows, [0.13, 0.15, 0.17, 0.13, 0.08, 0.08, 0.15, 0.11],
         ))
     else:
         story.append(_p("No assets discovered yet.", "muted"))
+    story += _methodology_section()
     return _render(story, data, title)
 
 
@@ -639,7 +728,11 @@ def build_vulnerability_pdf(data: ReportData) -> bytes:
                 ("Affected asset", f"{v.asset_label} · port {v.port_label}"),
                 ("Product", f"{v.product} {v.version}".strip() or "-"),
                 ("CVSS / EPSS", f"{_fmt_num(v.cvss)} / {_fmt_num(v.epss, 3)}"
-                                + (f" (percentile {v.epss_percentile:.1%})" if v.epss_percentile else "")),
+                                + (f" (percentile {_fmt_pct(v.epss_percentile)})" if v.epss_percentile else "")),
+                ("Known exploited", f"Yes, added to CISA KEV on {v.kev_date_added}"
+                                    if v.kev_date_added else "Not in CISA KEV"),
+                ("CVSS vector", v.cvss_vector or "-"),
+                ("Weakness", v.cwe_id or "-"),
                 ("Published", v.published or "-"),
             ]),
             Spacer(1, 1.5 * mm),
@@ -647,4 +740,5 @@ def build_vulnerability_pdf(data: ReportData) -> bytes:
             Spacer(1, 4 * mm),
         ]
         story.append(KeepTogether(card))
+    story += _methodology_section()
     return _render(story, data, title)

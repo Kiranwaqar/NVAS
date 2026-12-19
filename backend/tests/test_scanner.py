@@ -216,7 +216,7 @@ class ScanTargetTests(unittest.TestCase):
             [("cpe:/a:apache:http_server:2.4.49", "Apache httpd", "2.4.49"),
              ("cpe:/a:openbsd:openssh:8.2", "OpenSSH", "8.2")],
         )
-        self.assertEqual(asset.risk_level, "CRITICAL")
+        self.assertEqual(asset.highest_severity, "CRITICAL")
 
         log = db.get(ScanLog, scan_id)
         self.assertEqual(log.status, "completed (1 hosts)")
@@ -271,14 +271,17 @@ class ScanTargetTests(unittest.TestCase):
             ("web2.local", "Linux 6.1", "11:22:33:44:55:66", "HP"),
         )
 
-    def test_host_with_no_open_ports_is_low_risk(self):
+    def test_host_with_no_open_ports_has_no_findings(self):
         FakePortScanner.hosts = {"192.168.1.20": FakeHost(hostname="printer")}
         scan_id = self._new_scan_log("192.168.1.20")
         scan_target(scan_id, "192.168.1.20")
 
         db = self._check()
         asset = db.query(Asset).one()
-        self.assertEqual((asset.risk_score, asset.risk_level), (0.0, "LOW"))
+        self.assertEqual(
+            (asset.highest_cvss, asset.highest_severity, asset.known_exploited_count),
+            (None, "NONE", 0),
+        )
         self.assertEqual(db.get(ScanLog, scan_id).status, "completed (1 hosts)")
 
     def test_nmap_failure_marks_the_scan_failed(self):

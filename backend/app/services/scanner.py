@@ -10,7 +10,7 @@ from app.models.port import Port
 from app.models.scan_log import ScanLog
 from app.models.vulnerability import Vulnerability
 from app.services.vulnerability_service import fetch_vulnerabilities
-from app.services.risk_service import calculate_asset_risk
+from app.services.asset_summary_service import update_asset_summary
 from app.database.db import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -329,10 +329,10 @@ def scan_target(scan_id, target, scan_type="standard"):
             db.commit()
 
             # ----------------------------
-            # Calculate risk for THIS asset
+            # Update THIS asset's vulnerability summary
             # ----------------------------
 
-            calculate_asset_risk(asset.id, db)
+            update_asset_summary(asset.id, db)
 
         scan_log.status = f"completed ({total_hosts} hosts)"
         scan_log.completed_at = datetime.utcnow()

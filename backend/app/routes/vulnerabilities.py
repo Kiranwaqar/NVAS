@@ -26,7 +26,8 @@ def get_all_vulnerabilities(
     version: str | None = Query(None),
     min_cvss: float = Query(None),
     max_cvss: float = Query(None),
-    sort: str = Query(None),
+    known_exploited: bool | None = Query(None, description="Only CVEs in (true) or not in (false) CISA KEV"),
+    sort: str = Query(None, description="cvss, epss, date, or priority (CISA KEV first, then CVSS)"),
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
 
@@ -95,22 +96,37 @@ def get_all_vulnerabilities(
         )
 
     # -------------------------
+    # CISA KEV
+    # -------------------------
+
+    if known_exploited is True:
+        query = query.filter(Vulnerability.kev_date_added.isnot(None))
+    elif known_exploited is False:
+        query = query.filter(Vulnerability.kev_date_added.is_(None))
+
+    # -------------------------
     # Sorting
     # -------------------------
 
     if sort == "cvss":
         query = query.order_by(
-            Vulnerability.cvss_score.desc()
+            Vulnerability.cvss_score.desc().nulls_last()
         )
 
     elif sort == "epss":
         query = query.order_by(
-            Vulnerability.epss_score.desc()
+            Vulnerability.epss_score.desc().nulls_last()
+        )
+
+    elif sort == "priority":
+        query = query.order_by(
+            Vulnerability.kev_date_added.is_(None),
+            Vulnerability.cvss_score.desc().nulls_last(),
         )
 
     elif sort == "date":
         query = query.order_by(
-            Vulnerability.published_date.desc()
+            Vulnerability.published_date.desc().nulls_last()
         )
 
     # -------------------------

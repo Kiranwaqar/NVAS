@@ -52,10 +52,30 @@ export function Badge({ children, tone = "default" }: { children: ReactNode; ton
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider", map[tone])}>{children}</span>;
 }
 
-export function riskTone(r: string): "danger" | "warning" | "info" | "success" {
-  const normalized = (r || "").toUpperCase();
+// Colours for the CVSS qualitative severity ratings (FIRST CVSS v3.1, section 5).
+export function severityTone(s: string | null | undefined): "danger" | "warning" | "info" | "success" | "default" {
+  const normalized = (s || "").toUpperCase();
   if (normalized === "CRITICAL") return "danger";
   if (normalized === "HIGH") return "warning";
   if (normalized === "MEDIUM") return "info";
-  return "success";
+  if (normalized === "LOW") return "success";
+  return "default";
+}
+
+// Marks a CVE listed in CISA's Known Exploited Vulnerabilities catalog.
+export function KevBadge({ dateAdded }: { dateAdded?: string | null }) {
+  return (
+    <span title={`In CISA's Known Exploited Vulnerabilities catalog${dateAdded ? ` since ${dateAdded}` : ""}: confirmed exploitation in the wild`}>
+      <Badge tone="danger">KEV</Badge>
+    </span>
+  );
+}
+
+// An EPSS or model probability (0-1) as a percentage.
+export function formatProbability(p: number | null | undefined): string {
+  if (p == null) return "—";
+  if (p > 0 && p < 0.001) return "<0.1%";
+  // Never round a probability up to a certainty, or down to an impossibility.
+  if (p < 1 && p > 0.995) return ">99%";
+  return `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
 }

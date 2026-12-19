@@ -8,8 +8,8 @@ from app.services.dashboard_service import (
     get_top_vulnerabilities,
     get_top_vendors,
     get_top_operating_systems,
-    get_asset_risk_distribution,
-    get_top_risky_assets,
+    get_asset_severity_distribution,
+    get_priority_assets,
     get_vulnerability_statistics,
     get_vulnerability_trends,
     get_top_exploitable_vulnerabilities,
@@ -38,7 +38,11 @@ def dashboard_summary(
 @router.get(
     "/top-vulnerabilities",
     summary="Top Vulnerabilities",
-    description="Returns vulnerabilities ordered by highest CVSS score."
+    description=(
+        "Returns vulnerabilities in remediation priority order: those in CISA's "
+        "Known Exploited Vulnerabilities catalog first (CISA BOD 22-01), then by "
+        "CVSS base score."
+    ),
 )
 def top_vulnerabilities(
     db: Session = Depends(get_db)
@@ -69,25 +73,32 @@ def operating_systems(
 
 
 @router.get(
-    "/risk-distribution",
-    summary="Asset Risk Distribution",
-    description="Returns the number of assets grouped by calculated risk level."
+    "/asset-severity-distribution",
+    summary="Asset Severity Distribution",
+    description=(
+        "Returns the number of assets grouped by their most severe finding "
+        "(CVSS qualitative severity rating: NONE, LOW, MEDIUM, HIGH, CRITICAL)."
+    ),
 )
-def risk_distribution(
+def asset_severity_distribution(
     db: Session = Depends(get_db)
 ):
-    return get_asset_risk_distribution(db)
+    return get_asset_severity_distribution(db)
 
 
 @router.get(
-    "/top-risky-assets",
-    summary="Top Risky Assets",
-    description="Returns the assets with the highest calculated risk scores."
+    "/priority-assets",
+    summary="Priority Assets",
+    description=(
+        "Returns assets in remediation priority order: assets with vulnerabilities "
+        "in CISA's Known Exploited Vulnerabilities catalog first (CISA BOD 22-01), "
+        "then by highest CVSS base score."
+    ),
 )
-def top_risky_assets(
+def priority_assets(
     db: Session = Depends(get_db)
 ):
-    return get_top_risky_assets(db)
+    return get_priority_assets(db)
 
 
 @router.get(

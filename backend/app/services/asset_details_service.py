@@ -6,7 +6,7 @@ from app.models.asset import Asset
 def get_asset_details(db: Session, asset_id: int):
     """
     Returns complete information about an asset,
-    including ports, vulnerabilities, and risk summary.
+    including ports, vulnerabilities, and a summary of its findings.
     """
 
     asset = (
@@ -20,9 +20,10 @@ def get_asset_details(db: Session, asset_id: int):
 
     ports = asset.ports
 
+    # Known-exploited (CISA KEV) first, as BOD 22-01 prioritises them, then by CVSS.
     vulnerabilities = sorted(
         asset.vulnerabilities,
-        key=lambda vuln: vuln.cvss_score or 0,
+        key=lambda vuln: (vuln.known_exploited, vuln.cvss_score or 0),
         reverse=True,
     )
 
@@ -59,8 +60,9 @@ def get_asset_details(db: Session, asset_id: int):
         "scan_type": asset.scan_type,
         "last_seen": asset.last_seen,
 
-        "risk_score": asset.risk_score,
-        "risk_level": asset.risk_level,
+        "highest_cvss": asset.highest_cvss,
+        "highest_severity": asset.highest_severity,
+        "known_exploited_count": asset.known_exploited_count,
 
 
         "summary": {
@@ -94,6 +96,11 @@ def get_asset_details(db: Session, asset_id: int):
                 "cvss": vuln.cvss_score,
                 "epss": vuln.epss_score,
                 "epss_percentile": vuln.epss_percentile,
+                "known_exploited": vuln.known_exploited,
+                "kev_date_added": vuln.kev_date_added,
+                "cvss3_vector": vuln.cvss3_vector,
+                "cvss2_vector": vuln.cvss2_vector,
+                "cwe_id": vuln.cwe_id,
                 "description": vuln.description,
                 "published": vuln.published_date,
                 "port_id": vuln.port_id

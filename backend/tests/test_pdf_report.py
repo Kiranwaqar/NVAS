@@ -29,9 +29,12 @@ HOSTILE_TEXT = 'via a <script>alert(1)</script> tag, <img src=x onerror=alert(1)
 
 
 def seed(db):
-    web = Asset(ip_address="192.168.1.10", hostname="web-01", os="Linux", risk_score=88.0, risk_level="CRITICAL")
-    db_host = Asset(ip_address="192.168.1.9", hostname="db-01", risk_score=45.0, risk_level="HIGH")
-    printer = Asset(ip_address="192.168.1.100", hostname=None, risk_score=0.0, risk_level=None)
+    web = Asset(ip_address="192.168.1.10", hostname="web-01", os="Linux",
+                highest_cvss=9.8, highest_severity="CRITICAL", known_exploited_count=1)
+    db_host = Asset(ip_address="192.168.1.9", hostname="db-01",
+                    highest_cvss=7.5, highest_severity="HIGH", known_exploited_count=0)
+    printer = Asset(ip_address="192.168.1.100", hostname=None,
+                    highest_cvss=None, highest_severity=None, known_exploited_count=None)
     db.add_all([web, db_host, printer])
     db.flush()
 
@@ -47,7 +50,9 @@ def seed(db):
                       version="2.4.49", cvss_score=9.8, severity="CRITICAL", epss_score=0.97,
                       epss_percentile=0.999, description=HOSTILE_TEXT, published_date="2021-10-05T19:15:07"),
         Vulnerability(asset_id=web.id, port_id=http.id, cve_id="CVE-2021-42013", product="Apache httpd",
-                      version="2.4.49", cvss_score=9.8, severity="critical", epss_score=0.2),
+                      version="2.4.49", cvss_score=9.8, severity="critical", epss_score=0.2,
+                      kev_date_added="2021-11-03", cvss3_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                      cwe_id="CWE-22"),
         Vulnerability(asset_id=web.id, port_id=ssh.id, cve_id="CVE-2020-15778", product="OpenSSH",
                       version="8.2", cvss_score=7.8, severity="HIGH", epss_score=None),
         Vulnerability(asset_id=db_host.id, port_id=mysql.id, cve_id="CVE-2020-14812", product="MySQL",
@@ -89,23 +94,35 @@ class ReportDataTests(unittest.TestCase):
         self.assertEqual((web.open_ports, web.vulnerability_count), (2, 3))  # closed telnet not counted
         self.assertEqual(self.data.open_ports, 3)
         printer = self.data.assets[2]
-        self.assertEqual((printer.hostname, printer.risk_level), ("", "LOW"))
+        self.assertEqual((printer.hostname, printer.highest_severity, printer.highest_cvss,
+                          printer.known_exploited), ("", "NONE", None, 0))
 
-    def test_severity_and_risk_summaries(self):
+    def test_severity_and_kev_summaries(self):
         d = self.data
         self.assertEqual(d.severity_counts,
                          {"CRITICAL": 2, "HIGH": 1, "MEDIUM": 0, "LOW": 1, "UNKNOWN": 1})
-        self.assertEqual(d.risk_level_counts, {"CRITICAL": 1, "HIGH": 1, "MEDIUM": 0, "LOW": 1})
-        self.assertEqual(d.assets_at_high_risk, 2)
+        self.assertEqual(d.asset_severity_counts,
+                         {"CRITICAL": 1, "HIGH": 1, "MEDIUM": 0, "LOW": 0, "NONE": 1})
+        self.assertEqual(d.assets_with_critical_or_high, 2)
         self.assertEqual(d.average_cvss, round((9.8 + 9.8 + 7.8 + 2.0) / 4, 1))  # unscored CVE skipped
-        self.assertEqual(d.likely_exploited, 2)  # EPSS 0.97 and 0.6
+        self.assertEqual(d.known_exploited, 1)
+        self.assertEqual(d.assets_with_known_exploited, 1)
         self.assertEqual(d.top_products[0], ("Apache httpd 2.4.49", 2))
 
-    def test_rankings(self):
-        self.assertEqual([a.ip_address for a in self.data.top_assets][:2], ["192.168.1.10", "192.168.1.9"])
+    def test_rankings_put_known_exploited_first(self):
+        self.assertEqual([a.ip_address for a in self.data.top_assets],
+                         ["192.168.1.10", "192.168.1.9", "192.168.1.100"])
         top = self.data.top_vulnerabilities
-        self.assertEqual([v.cve_id for v in top[:2]], ["CVE-2021-41773", "CVE-2021-42013"])  # tie broken by EPSS
+        # CVE-2021-42013 is KEV-listed, so it comes first despite a lower EPSS.
+        self.assertEqual([v.cve_id for v in top[:2]], ["CVE-2021-42013", "CVE-2021-41773"])
         self.assertEqual(top[-1].severity, "UNKNOWN")
+
+    def test_vulnerability_rows_carry_kev_vector_and_cwe(self):
+        by_cve = {v.cve_id: v for v in self.data.vulnerabilities}
+        kev = by_cve["CVE-2021-42013"]
+        self.assertEqual((kev.kev_date_added, kev.cwe_id), ("2021-11-03", "CWE-22"))
+        self.assertTrue(kev.cvss_vector.startswith("CVSS:3.1/"))
+        self.assertEqual(by_cve["CVE-2020-15778"].kev_date_added, "")
 
     def test_labels_for_vulnerabilities(self):
         by_cve = {v.cve_id: v for v in self.data.vulnerabilities}
@@ -118,9 +135,14 @@ class ReportDataTests(unittest.TestCase):
     def test_key_findings(self):
         findings = " ".join(self.data.key_findings())
         self.assertIn("2 critical and 1 high-severity vulnerabilities affect 1 asset", findings)
-        self.assertIn("2 vulnerabilities have an EPSS score of 50% or more", findings)
-        self.assertIn("web-01 (192.168.1.10)", findings)
-        self.assertIn("2 of 3 assets are rated HIGH or CRITICAL", findings)
+        self.assertIn("1 vulnerability is in CISA's Known Exploited Vulnerabilities catalog", findings)
+        self.assertIn("BOD 22-01", findings)
+        self.assertIn("The highest EPSS score is 97.0% (CVE-2021-41773 on web-01 (192.168.1.10))",
+                      findings)
+        self.assertIn("top-priority asset is web-01 (192.168.1.10): highest CVSS 9.8 (CRITICAL)",
+                      findings)
+        self.assertIn("2 of 3 assets have at least one HIGH or CRITICAL vulnerability", findings)
+        self.assertNotIn("risk score", findings)
         self.assertIn("Apache httpd 2.4.49 (2 vulnerabilities)", findings)
 
     def test_empty_database(self):
@@ -153,7 +175,8 @@ class PdfBuildTests(unittest.TestCase):
 
     def test_long_reports_span_pages(self):
         for i in range(120):
-            asset = Asset(ip_address=f"10.0.{i // 250}.{i % 250}", hostname=f"host-{i}", risk_score=i % 100)
+            asset = Asset(ip_address=f"10.0.{i // 250}.{i % 250}", hostname=f"host-{i}",
+                          highest_cvss=7.5, highest_severity="HIGH")
             self.db.add(asset)
             self.db.flush()
             self.db.add(Vulnerability(asset_id=asset.id, cve_id=f"CVE-2024-{i:05d}", severity="HIGH",
@@ -181,6 +204,17 @@ class ReportRouteTests(unittest.TestCase):
         response = reports.export_vulnerabilities_pdf(db=self.db, current_user=ADMIN)
         self.assertIn("scanvas-vulnerabilities-", response.headers["content-disposition"])
         self.assertTrue(response.body.startswith(b"%PDF-"))
+
+    def test_vulnerability_exports_are_in_priority_order(self):
+        order = [v.cve_id for v in reports._vulnerabilities_by_priority(self.db)]
+        # KEV first, then by CVSS, and a CVE with no CVSS score last.
+        self.assertEqual(order, ["CVE-2021-42013", "CVE-2021-41773", "CVE-2020-15778", None, "CVE-2020-14812"])
+
+    def test_priority_order_keeps_missing_scores_last_on_postgresql(self):
+        # SQLite sorts NULL last in descending order anyway; production PostgreSQL does not.
+        from sqlalchemy.dialects import postgresql
+        compiled = [str(c.compile(dialect=postgresql.dialect())) for c in reports.VULNERABILITY_PRIORITY_ORDER]
+        self.assertIn("NULLS LAST", compiled[1])
 
     def test_only_admins_can_export(self):
         viewer = SimpleNamespace(id=2, username="viewer", full_name=None, role="user")

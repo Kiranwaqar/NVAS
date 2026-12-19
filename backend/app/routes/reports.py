@@ -22,6 +22,19 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 router = APIRouter()
 
+# Known-exploited (CISA KEV) first, then by CVSS, as on every other list.
+# nulls_last: PostgreSQL would otherwise put CVEs without a score first.
+VULNERABILITY_PRIORITY_ORDER = (
+    Vulnerability.kev_date_added.is_(None),
+    Vulnerability.cvss_score.desc().nulls_last(),
+    Vulnerability.id,
+)
+
+
+def _vulnerabilities_by_priority(db: Session) -> list[Vulnerability]:
+    return db.query(Vulnerability).order_by(*VULNERABILITY_PRIORITY_ORDER).all()
+
+
 @router.get("/reports/json")
 def export_json(
     db: Session = Depends(get_db),
@@ -78,7 +91,10 @@ def export_csv(db: Session = Depends(get_db), current_user: User = Depends(get_c
             "IP",
             "Hostname",
             "OS",
-            "Status"
+            "Status",
+            "Highest CVSS",
+            "Highest Severity",
+            "Known Exploited (CISA KEV)"
         ])
 
         for asset in assets:
@@ -87,7 +103,10 @@ def export_csv(db: Session = Depends(get_db), current_user: User = Depends(get_c
                 asset.ip_address,
                 asset.hostname,
                 asset.os,
-                asset.host_status
+                asset.host_status,
+                asset.highest_cvss,
+                asset.highest_severity,
+                asset.known_exploited_count or 0
             ])
 
     return FileResponse(
@@ -130,7 +149,7 @@ def export_vulnerabilities_json(
 ):
     admin_required(current_user)
 
-    vulnerabilities = db.query(Vulnerability).all()
+    vulnerabilities = _vulnerabilities_by_priority(db)
 
     data = []
 
@@ -157,6 +176,16 @@ def export_vulnerabilities_json(
             "epss": vuln.epss_score,
 
             "epss_percentile": vuln.epss_percentile,
+
+            "known_exploited": vuln.known_exploited,
+
+            "kev_date_added": vuln.kev_date_added,
+
+            "cvss3_vector": vuln.cvss3_vector,
+
+            "cvss2_vector": vuln.cvss2_vector,
+
+            "cwe_id": vuln.cwe_id,
 
             "product": vuln.product,
 
@@ -197,7 +226,7 @@ def export_vulnerabilities_csv(
 ):
     admin_required(current_user)
 
-    vulnerabilities = db.query(Vulnerability).all()
+    vulnerabilities = _vulnerabilities_by_priority(db)
 
     file_path = REPORTS_DIR / "vulnerabilities_report.csv"
 
@@ -212,6 +241,10 @@ def export_vulnerabilities_csv(
             "CVSS",
             "EPSS",
             "EPSS Percentile",
+            "Known Exploited (CISA KEV)",
+            "KEV Date Added",
+            "CVSS Vector",
+            "CWE",
             "Product",
             "Version",
             "Published",
@@ -238,6 +271,10 @@ def export_vulnerabilities_csv(
                 vuln.cvss_score,
                 vuln.epss_score,
                 vuln.epss_percentile,
+                "Yes" if vuln.known_exploited else "No",
+                vuln.kev_date_added or "",
+                vuln.cvss3_vector or vuln.cvss2_vector or "",
+                vuln.cwe_id or "",
                 vuln.product,
                 vuln.version,
                 vuln.published_date,

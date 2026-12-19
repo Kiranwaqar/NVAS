@@ -47,8 +47,15 @@ def get_dashboard_summary(db: Session):
         .count()
     )
 
+    known_exploited = (
+        db.query(Vulnerability)
+        .filter(Vulnerability.kev_date_added.isnot(None))
+        .count()
+    )
+
     return {
         "total_assets": total_assets,
+        "known_exploited_vulnerabilities": known_exploited,
         "active_assets": active_assets,
         "total_ports": total_ports,
         "total_vulnerabilities": total_vulnerabilities,
@@ -63,13 +70,16 @@ def get_dashboard_summary(db: Session):
 
 def get_top_vulnerabilities(db: Session, limit: int = 10):
     """
-    Returns highest risk vulnerabilities
-    in a frontend-friendly format.
+    Vulnerabilities in remediation priority order: known-exploited (CISA KEV)
+    first, as BOD 22-01 prioritises them, then by CVSS base score.
     """
 
     vulnerabilities = (
         db.query(Vulnerability)
-        .order_by(Vulnerability.cvss_score.desc())
+        .order_by(
+            Vulnerability.kev_date_added.is_(None),
+            Vulnerability.cvss_score.desc().nulls_last(),
+        )
         .limit(limit)
         .all()
     )
@@ -81,6 +91,7 @@ def get_top_vulnerabilities(db: Session, limit: int = 10):
             "cvss": vuln.cvss_score,
             "epss": vuln.epss_score,
             "epss_percentile": vuln.epss_percentile,
+            "known_exploited": vuln.known_exploited,
             "product": vuln.product,
             "version": vuln.version,
             "published": vuln.published_date
@@ -137,68 +148,53 @@ def get_top_operating_systems(db: Session):
     ]
 
 
-def get_asset_risk_distribution(db: Session):
+def get_asset_severity_distribution(db: Session):
     """
-    Number of assets in each risk level.
+    Number of assets by their most severe finding (CVSS qualitative rating).
     """
 
-    low = (
-        db.query(Asset)
-        .filter(Asset.risk_level == "LOW")
-        .count()
-    )
-
-    medium = (
-        db.query(Asset)
-        .filter(Asset.risk_level == "MEDIUM")
-        .count()
-    )
-
-    high = (
-        db.query(Asset)
-        .filter(Asset.risk_level == "HIGH")
-        .count()
-    )
-
-    critical = (
-        db.query(Asset)
-        .filter(Asset.risk_level == "CRITICAL")
-        .count()
+    counts = dict(
+        db.query(Asset.highest_severity, func.count(Asset.id))
+        .group_by(Asset.highest_severity)
+        .all()
     )
 
     return {
-        "LOW": low,
-        "MEDIUM": medium,
-        "HIGH": high,
-        "CRITICAL": critical
+        level: counts.get(level, 0)
+        for level in ("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL")
     }
 
 
-def get_top_risky_assets(db: Session, limit: int = 10):
+def get_priority_assets(db: Session, limit: int = 10):
     """
-    Assets ordered by highest calculated risk score.
+    Assets in remediation priority order: those with known-exploited (CISA KEV)
+    vulnerabilities first, as BOD 22-01 prioritises them, then by highest CVSS.
     """
 
     assets = (
-         db.query(Asset)
-         .filter(Asset.risk_score.isnot(None))
-         .order_by(Asset.risk_score.desc())
-         .limit(limit)
-         .all()
+        db.query(Asset)
+        .filter(Asset.highest_cvss.isnot(None))
+        .order_by(
+            func.coalesce(Asset.known_exploited_count, 0).desc(),
+            Asset.highest_cvss.desc().nulls_last(),
         )
+        .limit(limit)
+        .all()
+    )
 
     return [
         {
             "id": asset.id,
             "hostname": asset.hostname,
             "ip_address": asset.ip_address,
-            "risk_score": asset.risk_score,
-            "risk_level": asset.risk_level
+            "highest_cvss": asset.highest_cvss,
+            "highest_severity": asset.highest_severity,
+            "known_exploited_count": asset.known_exploited_count or 0,
         }
         for asset in assets
     ]
-    
- #stats   
+
+
 def get_vulnerability_statistics(db: Session):
     """
     Returns overall vulnerability statistics.
@@ -293,7 +289,7 @@ def get_top_exploitable_vulnerabilities(db: Session, limit: int = 10):
             Vulnerability.epss_score.isnot(None)
         )
         .order_by(
-            Vulnerability.epss_score.desc()
+            Vulnerability.epss_score.desc().nulls_last()
         )
         .limit(limit)
         .all()

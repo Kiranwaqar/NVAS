@@ -31,11 +31,12 @@ from app.routes.auth import router as auth_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes import vulnerabilities
 from app.routes.asset_details import router as asset_details_router
-from app.routes.ai_risk import router as ai_risk_router
+from app.routes.exploit_prediction import router as exploit_prediction_router
 from app.routes.scheduled_scans import router as scheduled_scans_router
 from app.routes.search import router as search_router
 from app.services.scheduler_service import start_scheduler
 from app.services.scanner import fail_interrupted_scans
+from app.services.exploit_prediction_service import load_model
 from app.database.db import SessionLocal
 from app.services.errors import validation_exception_handler
 
@@ -73,7 +74,7 @@ app.include_router(auth_router)
 app.include_router(vulnerabilities.router)
 app.include_router(dashboard_router)
 app.include_router(asset_details_router)
-app.include_router(ai_risk_router)
+app.include_router(exploit_prediction_router)
 app.include_router(scheduled_scans_router)
 app.include_router(search_router)
 
@@ -87,6 +88,8 @@ def on_startup():
     finally:
         db.close()
     start_scheduler()
+    # Load the AI model now, so the first page to use it doesn't wait several seconds.
+    load_model()
 
 
 @app.get("/")

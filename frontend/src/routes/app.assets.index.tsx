@@ -3,7 +3,7 @@ import { Download, Eye, RefreshCw, Trash2, Search } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, Badge, riskTone } from "@/components/nvas/ui";
+import { Card, Badge, severityTone } from "@/components/nvas/ui";
 import { assetsAPI, reportsAPI, saveResponseAsFile, scanAPI } from "@/lib/api";
 import { formatApiDate } from "@/lib/utils";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
@@ -21,7 +21,9 @@ type AssetRow = {
   os?: string | null;
   host_status?: string | null;
   last_seen?: string | null;
-  risk_level?: string | null;
+  highest_cvss?: number | null;
+  highest_severity?: string | null;
+  known_exploited_count?: number;
 };
 
 const iconButton =
@@ -152,7 +154,7 @@ function AssetsPage() {
             <table className="w-full min-w-[1000px] text-sm">
               <thead className="bg-foreground/5 text-left text-[11px] uppercase tracking-widest text-muted-foreground">
                 <tr>
-                  {["IP", "Hostname", "MAC", "Vendor", "OS", "Risk", "Status", "Last Scan", "Actions"].map((c) => (
+                  {["IP", "Hostname", "MAC", "Vendor", "OS", "Severity", "Status", "Last Scan", "Actions"].map((c) => (
                     <th key={c} className="px-4 py-3 font-semibold">{c}</th>
                   ))}
                 </tr>
@@ -165,7 +167,7 @@ function AssetsPage() {
                     <td className="px-4 py-3 font-mono text-muted-foreground">{a.mac_address}</td>
                     <td className="px-4 py-3">{a.vendor}</td>
                     <td className="px-4 py-3 text-muted-foreground">{a.os}</td>
-                    <td className="px-4 py-3"><Badge tone={riskTone(a.risk_level ?? "Low")}>{a.risk_level ?? "Unknown"}</Badge></td>
+                    <td className="px-4 py-3"><span className="inline-flex items-center gap-1.5" title={a.highest_cvss != null ? `Most severe finding: CVSS ${a.highest_cvss.toFixed(1)}` : "No known vulnerabilities"}><Badge tone={severityTone(a.highest_severity)}>{a.highest_severity ?? "NONE"}</Badge>{(a.known_exploited_count ?? 0) > 0 && <Badge tone="danger">{a.known_exploited_count} KEV</Badge>}</span></td>
                     <td className="px-4 py-3"><Badge tone={a.host_status === "up" ? "success" : "default"}>{a.host_status ?? "unknown"}</Badge></td>
                     <td className="px-4 py-3 text-muted-foreground">{formatApiDate(a.last_seen, "date")}</td>
                     <td className="px-4 py-3">

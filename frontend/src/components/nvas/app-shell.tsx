@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge, riskTone } from "@/components/nvas/ui";
+import { Badge, severityTone } from "@/components/nvas/ui";
 import logo from "@/images/logo.svg";
 import { getAuthToken, getStoredUser, logout, searchAPI, StoredUser, type SearchResults } from "@/lib/api";
 
@@ -18,7 +18,7 @@ const NAV = [
   { to: "/app/scan", label: "Live Scan", icon: Radar },
   { to: "/app/assets", label: "Assets", icon: ServerCog },
   { to: "/app/vulnerabilities", label: "Vulnerabilities", icon: ShieldAlert },
-  { to: "/app/risk", label: "AI Risk", icon: Brain },
+  { to: "/app/exploit-prediction", label: "AI Exploit Prediction", icon: Brain },
   { to: "/app/reports", label: "Reports", icon: FileBarChart2 },
   { to: "/app/analytics", label: "Analytics", icon: LineChart },
   { to: "/app/settings", label: "Settings", icon: Settings },
@@ -167,7 +167,7 @@ function toItems(results: SearchResults): SearchItem[] {
     id: a.id,
     title: a.hostname || a.ip_address,
     subtitle: [a.hostname ? a.ip_address : null, a.os, a.vendor].filter(Boolean).join(" · "),
-    badge: a.risk_level,
+    badge: a.highest_severity && a.highest_severity !== "NONE" ? a.highest_severity : null,
   }));
   const vulns: SearchItem[] = results.vulnerabilities.map((v) => ({
     kind: "vuln",
@@ -287,7 +287,7 @@ function GlobalSearch() {
               <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>
             )}
           </span>
-          {item.badge && <Badge tone={riskTone(item.badge)}>{item.badge}</Badge>}
+          {item.badge && <Badge tone={severityTone(item.badge)}>{item.badge}</Badge>}
         </button>
       </li>
     );

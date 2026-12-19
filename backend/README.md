@@ -16,7 +16,7 @@ This file covers working on the backend. For the whole project (architecture, fr
 - Nmap through `python-nmap`
 - JWT authentication (`python-jose`) and bcrypt password hashing (`passlib`)
 - APScheduler for recurring scheduled scans
-- scikit-learn for the AI risk model, which is trained offline and loaded at runtime
+- scikit-learn for the AI exploit prediction model, which is trained offline and loaded at runtime
 - ReportLab for PDF reports
 
 ## Project structure
@@ -31,12 +31,15 @@ backend/
 │   │                       scan_log, scheduled_scan, cpe_cache
 │   ├── schemas/            Pydantic request/response models
 │   ├── routes/             API endpoints: auth, scan, assets, asset_details,
-│   │                       vulnerabilities, ai_risk, dashboard, search, reports,
+│   │                       vulnerabilities, exploit_prediction, dashboard, search,
+│   │                       reports,
 │   │                       scan_logs, scheduled_scans
 │   ├── services/           Business logic: scanner, validator (scan allowlist),
-│   │                       vulnerability + risk services, AI risk, scheduler,
+│   │                       vulnerability service, asset summary (highest CVSS,
+│   │                       severity, CISA KEV count), exploit prediction, scheduler,
 │   │                       pdf_report (PDF report builder), rate limiting, auth
-│   └── ml/                 AI model: data collection, training script, risk_model.pkl
+│   └── ml/                 AI model: features, data collection, training script,
+│                           exploit_model.pkl, model_metrics.json, data/
 ├── alembic/                Database migrations
 ├── tests/                  Unit tests (pytest)
 ├── Dockerfile              Production image (Python 3.12 + Nmap)
@@ -90,7 +93,7 @@ cd backend
 pytest -q
 ```
 
-The tests use an in-memory SQLite database, a fake Nmap and canned NVD/EPSS responses, so they need no network access or Nmap install. They cover the scanner, risk scoring, the AI model, vulnerability lookups and caching, scheduled scans, the scan endpoints' security checks, search and the admin script. GitHub Actions runs them on every push.
+The tests use an in-memory SQLite database, a fake Nmap and canned NVD/EPSS responses, so they need no network access or Nmap install. They cover the scanner, the asset summary, the AI model (features, sampling correction, serving and the committed evaluation), vulnerability lookups and caching, scheduled scans, the scan endpoints' security checks, search and the admin script. GitHub Actions runs them on every push.
 
 Shared test setup lives in `tests/db_helpers.py`. Code that opens its own database session (the scanner and the scheduler) is tested by patching `SessionLocal` with `make_test_sessionmaker()`.
 

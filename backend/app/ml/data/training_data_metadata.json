@@ -1,0 +1,19 @@
+{
+  "collected_at": "2026-12-19T16:20:47+00:00",
+  "random_seed": 42,
+  "scope": "CVEs published from 2016-01-01 with a CVSS v3 vector",
+  "nvd_kev_cves": 1863,
+  "kev_cves_in_scope": 1665,
+  "publication_windows": 34,
+  "nvd_cves_published_in_scope_period": 357146,
+  "sample_records_read": 15000,
+  "sample_records_in_scope": 14296,
+  "sample_kev": 65,
+  "share_in_scope": 0.953067,
+  "epss_model": "model_version:v2026.06.15,score_date:2026-12-19T12:00:20Z",
+  "sources": {
+    "cves_cvss_cwe_kev": "NVD CVE API 2.0",
+    "kev": "CISA Known Exploited Vulnerabilities catalog (via NVD cisaExploitAdd)",
+    "epss_benchmark": "FIRST EPSS daily scores"
+  }
+}

@@ -22,16 +22,16 @@ const FEATURES = [
   { icon: ScanSearch, title: "Port Scanning", desc: "Five scan modes, from quick sweeps to deep aggressive scans, tuned to what you need." },
   { icon: Cpu, title: "OS Detection", desc: "Active OS fingerprinting with vendor identification via MAC address lookup." },
   { icon: ServerCog, title: "Asset Inventory", desc: "A searchable inventory of every discovered endpoint, port and vulnerability." },
-  { icon: Brain, title: "AI Risk Analysis", desc: "A model trained on real NVD and EPSS data, evaluated with honest metrics." },
+  { icon: Brain, title: "AI Exploit Prediction", desc: "A machine-learning model trained on CISA's catalog of exploited vulnerabilities estimates how likely each CVE is to be exploited, with its accuracy reported against CVSS and EPSS." },
   { icon: Clock, title: "Scheduled Scans", desc: "Set recurring scans on your own interval — fully automated, no manual triggers." },
-  { icon: Shield, title: "Ground-Truth Validation", desc: "Model predictions checked against CISA's real Known Exploited Vulnerabilities catalog." },
-  { icon: FileBarChart2, title: "Report Generation", desc: "One-click PDF, CSV and JSON exports of your discovered assets." },
+  { icon: Shield, title: "Standard Measures", desc: "CVSS severity, FIRST EPSS and CISA KEV status, with known-exploited vulnerabilities listed first." },
+  { icon: FileBarChart2, title: "Report Generation", desc: "One-click PDF reports, plus CSV and JSON exports of your assets and vulnerabilities." },
 ];
 
 const STEPS = [
   { n: "01", title: "Authorize", desc: "Set the IP ranges you own or are authorized to assess — scanning stays locked to those." },
   { n: "02", title: "Discover", desc: "Scanvas sweeps the network, fingerprints assets and maps every exposed surface." },
-  { n: "03", title: "Assess", desc: "The trained model scores risk from real CVSS and EPSS data." },
+  { n: "03", title: "Assess", desc: "Each vulnerability gets its CVSS severity, EPSS score, CISA KEV status and an AI exploit prediction." },
   { n: "04", title: "Report", desc: "Export findings as a PDF, CSV or JSON report for your team." },
 ];
 
@@ -101,7 +101,7 @@ function Landing() {
                 </Link>
               </motion.div>
               <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
-                {["Scans only authorized ranges", "Real NVD and EPSS data", "AI checked against CISA KEV", "PDF, CSV and JSON reports"].map((b) => (
+                {["Scans only authorized ranges", "Real NVD and EPSS data", "AI trained on CISA KEV", "PDF, CSV and JSON reports"].map((b) => (
                   <div key={b} className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{b}</div>
                 ))}
               </div>
@@ -119,8 +119,8 @@ function Landing() {
                 </div>
               </div>
               <div className="absolute -bottom-6 -left-6 hidden rounded-2xl border border-border glass p-4 sm:block animate-float">
-                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">AI Risk Score</div>
-                <div className="mt-1 text-2xl font-bold text-success">0–100 scale</div>
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Known Exploited</div>
+                <div className="mt-1 text-2xl font-bold text-success">CISA KEV</div>
               </div>
               <div className="absolute -top-6 -right-6 hidden rounded-2xl border border-border glass p-4 sm:block">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Data Sources</div>
@@ -137,7 +137,7 @@ function Landing() {
           <div className="mx-auto max-w-2xl text-center">
             <div className="text-xs uppercase tracking-[0.25em] text-accent">Platform</div>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">A complete network assessment in one console</h2>
-            <p className="mt-3 text-muted-foreground">Eight capabilities, from finding hosts to ranking their risk and reporting it.</p>
+            <p className="mt-3 text-muted-foreground">Eight capabilities, from finding hosts to prioritising their vulnerabilities and reporting them.</p>
           </div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map((f, i) => (
