@@ -21,7 +21,6 @@ import { Route as AppExploitPredictionRouteImport } from './routes/app.exploit-p
 import { Route as AppProfileRouteImport } from './routes/app.profile'
 import { Route as AppReportsRouteImport } from './routes/app.reports'
 import { Route as AppScanRouteImport } from './routes/app.scan'
-import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppVulnerabilitiesRouteImport } from './routes/app.vulnerabilities'
 import { Route as AppAssetsIndexRouteImport } from './routes/app.assets.index'
 import { Route as AppAssetsIdRouteImport } from './routes/app.assets.$id'
@@ -86,11 +85,6 @@ const AppScanRoute = AppScanRouteImport.update({
   path: '/scan',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppVulnerabilitiesRoute = AppVulnerabilitiesRouteImport.update({
   id: '/vulnerabilities',
   path: '/vulnerabilities',
@@ -119,7 +113,6 @@ export interface FileRoutesByFullPath {
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
   '/app/scan': typeof AppScanRoute
-  '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -135,7 +128,6 @@ export interface FileRoutesByTo {
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
   '/app/scan': typeof AppScanRoute
-  '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -154,7 +146,6 @@ export interface FileRoutesById {
   '/app/profile': typeof AppProfileRoute
   '/app/reports': typeof AppReportsRoute
   '/app/scan': typeof AppScanRoute
-  '/app/settings': typeof AppSettingsRoute
   '/app/vulnerabilities': typeof AppVulnerabilitiesRoute
   '/app/': typeof AppIndexRoute
   '/app/assets/$id': typeof AppAssetsIdRoute
@@ -174,7 +165,6 @@ export interface FileRouteTypes {
     | '/app/profile'
     | '/app/reports'
     | '/app/scan'
-    | '/app/settings'
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
@@ -190,7 +180,6 @@ export interface FileRouteTypes {
     | '/app/profile'
     | '/app/reports'
     | '/app/scan'
-    | '/app/settings'
     | '/app/vulnerabilities'
     | '/app'
     | '/app/assets/$id'
@@ -208,7 +197,6 @@ export interface FileRouteTypes {
     | '/app/profile'
     | '/app/reports'
     | '/app/scan'
-    | '/app/settings'
     | '/app/vulnerabilities'
     | '/app/'
     | '/app/assets/$id'
@@ -308,13 +296,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppScanRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/settings': {
-      id: '/app/settings'
-      path: '/settings'
-      fullPath: '/app/settings'
-      preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/vulnerabilities': {
       id: '/app/vulnerabilities'
       path: '/vulnerabilities'
@@ -361,7 +342,6 @@ interface AppRouteChildren {
   AppProfileRoute: typeof AppProfileRoute
   AppReportsRoute: typeof AppReportsRoute
   AppScanRoute: typeof AppScanRoute
-  AppSettingsRoute: typeof AppSettingsRoute
   AppVulnerabilitiesRoute: typeof AppVulnerabilitiesRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -374,7 +354,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppProfileRoute: AppProfileRoute,
   AppReportsRoute: AppReportsRoute,
   AppScanRoute: AppScanRoute,
-  AppSettingsRoute: AppSettingsRoute,
   AppVulnerabilitiesRoute: AppVulnerabilitiesRoute,
   AppIndexRoute: AppIndexRoute,
 }

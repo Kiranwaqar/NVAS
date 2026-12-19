@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FileText, FileJson, FileSpreadsheet, Download, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, Badge } from "@/components/nvas/ui";
+import { Card, Badge, AdminOnlyNotice, ActionIcon, buttonPrimary } from "@/components/nvas/ui";
 import { reportsAPI, saveResponseAsFile } from "@/lib/api";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
 
@@ -100,11 +100,7 @@ function ReportsPage() {
         subtitle="Download assessment reports and raw data from your latest scans. Exports require an administrator account."
       />
 
-      {locked && (
-        <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
-          {ADMIN_ONLY_NOTE}
-        </div>
-      )}
+      {locked && <AdminOnlyNotice action="Downloading reports" />}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {REPORTS.map((report) => (
@@ -123,11 +119,11 @@ function ReportsPage() {
                 onClick={() => downloadReport(report)}
                 disabled={downloading !== null || locked}
                 title={locked ? ADMIN_ONLY_NOTE : undefined}
-                className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-foreground glow-primary disabled:cursor-not-allowed disabled:opacity-50"
+                className={buttonPrimary}
                 style={{ background: "var(--gradient-cyber)" }}
               >
-                <Download className="h-4 w-4" />{" "}
-                {locked ? "Admins only" : downloading === report.id ? "Generating…" : "Download"}
+                <ActionIcon locked={locked} icon={Download} />
+                {downloading === report.id ? "Generating…" : "Download"}
               </button>
             </div>
           </Card>

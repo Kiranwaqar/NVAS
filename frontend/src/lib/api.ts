@@ -237,12 +237,6 @@ export const assetsAPI = {
   // Admin only. Also deletes the asset's ports and vulnerabilities.
   remove: (id: number | string) =>
     apiCall(`/assets/${id}`, { method: "DELETE" }),
-
-  summary: () =>
-    apiCall("/assets-summary"),
-
-  networkSummary: () =>
-    apiCall("/network-summary"),
 };
 
 // Dashboard analytics API

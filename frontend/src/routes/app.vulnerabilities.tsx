@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, StatCard, Badge, KevBadge, severityTone, formatProbability } from "@/components/nvas/ui";
+import { Card, StatCard, Badge, KevBadge, severityTone, formatProbability, AdminOnlyNotice, ActionIcon, buttonSecondary } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
 import { exploitPredictionAPI, assetsAPI, reportsAPI, saveResponseAsFile, type PredictedVulnerability } from "@/lib/api";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
@@ -143,12 +143,14 @@ function VulnsPage() {
             onClick={exportCsv}
             disabled={locked || exporting || vulns.length === 0}
             title={locked ? ADMIN_ONLY_NOTE : "Download every vulnerability as CSV"}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className={buttonSecondary}
           >
-            <Download className="h-4 w-4" /> {locked ? "Export (admins only)" : exporting ? "Exporting…" : "Export CSV"}
+            <ActionIcon locked={locked} icon={Download} /> {exporting ? "Exporting…" : "Export CSV"}
           </button>
         }
       />
+
+      {locked && <AdminOnlyNotice action="Exporting vulnerabilities" />}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-5">
         <StatCard

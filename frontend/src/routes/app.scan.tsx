@@ -3,10 +3,10 @@ import { motion } from "framer-motion";
 import { Play, Target, Activity, Timer, Server, Clock, Trash2, CalendarClock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, StatCard } from "@/components/nvas/ui";
+import { Card, StatCard, AdminOnlyNotice, ActionIcon, buttonPrimary, buttonSecondary } from "@/components/nvas/ui";
 import { CyberBackground } from "@/components/nvas/cyber-background";
 import { scanAPI, scheduledScansAPI, SCAN_TYPES } from "@/lib/api";
-import { formatApiDate } from "@/lib/utils";
+import { cn, formatApiDate } from "@/lib/utils";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
 
 interface ScheduledScanItem {
@@ -183,6 +183,8 @@ function ScanPage() {
         subtitle="Concurrent discovery, fingerprinting and exposure assessment."
       />
 
+      {locked && <AdminOnlyNotice action="Starting and scheduling scans" extra="You can still view scan history and results." />}
+
       <Card className="relative overflow-hidden">
         <div className="absolute inset-0 opacity-30">
           <CyberBackground variant="radar" />
@@ -219,14 +221,13 @@ function ScanPage() {
               onClick={handleStartScan}
               disabled={running || loading || !target.trim() || locked}
               title={locked ? ADMIN_ONLY_NOTE : undefined}
-              className="inline-flex h-12 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-primary-foreground glow-primary disabled:cursor-not-allowed disabled:opacity-60"
+              className={cn(buttonPrimary, "h-12 px-5")}
               style={{ background: "var(--gradient-cyber)" }}
             >
-              <Play className="h-4 w-4" /> {locked ? "Admins only" : loading ? "Starting scan…" : "Start scan"}
+              <ActionIcon locked={locked} icon={Play} /> {loading ? "Starting scan…" : "Start scan"}
             </button>
           </div>
         </div>
-        {locked && <div className="mt-3 text-xs text-warning">{ADMIN_ONLY_NOTE} You can still view scan history and results.</div>}
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[auto_1fr]">
@@ -339,14 +340,12 @@ function ScanPage() {
               onClick={handleCreateSchedule}
               disabled={creatingSchedule || !target.trim() || locked}
               title={locked ? ADMIN_ONLY_NOTE : undefined}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-60"
+              className={cn(buttonSecondary, "w-full")}
             >
-              <Clock className="h-3.5 w-3.5" />
-              {locked
-                ? "Scheduling is for admins only"
-                : creatingSchedule
-                  ? "Scheduling…"
-                  : `Schedule "${target || "target"}" every ${intervalMinutes || "?"}m`}
+              <ActionIcon locked={locked} icon={Clock} />
+              {creatingSchedule
+                ? "Scheduling…"
+                : `Schedule "${target || "target"}" every ${intervalMinutes || "?"}m`}
             </button>
           </div>
 

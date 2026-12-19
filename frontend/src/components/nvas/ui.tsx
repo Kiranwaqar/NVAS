@@ -1,5 +1,36 @@
-import { type ReactNode } from "react";
+import { type ComponentType, type ReactNode } from "react";
+import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// Shared button styles, so every page's buttons have the same height,
+// padding, weight and disabled look. Pair buttonPrimary with
+// style={{ background: "var(--gradient-cyber)" }}. A button beside form
+// fields may add a height class to match them (via cn).
+export const buttonPrimary =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-primary-foreground glow-primary transition disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none";
+export const buttonSecondary =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-foreground/5 px-4 text-sm font-semibold transition hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-foreground/5";
+
+// The same notice on every page that has admin-only actions.
+// `action` completes the sentence: "<action> requires an administrator account."
+export function AdminOnlyNotice({ action, extra }: { action: string; extra?: string }) {
+  return (
+    <div className="mb-4 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm">
+      <Lock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <p>
+        <span className="font-semibold text-warning">View-only access.</span>{" "}
+        <span className="text-foreground/80">
+          {action} requires an administrator account.{extra ? ` ${extra}` : ""}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+// Icon for a button: a lock when the action is unavailable to this user.
+export function ActionIcon({ locked, icon: Icon }: { locked: boolean; icon: ComponentType<{ className?: string }> }) {
+  return locked ? <Lock className="h-4 w-4" /> : <Icon className="h-4 w-4" />;
+}
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("rounded-2xl border border-border glass p-5", className)}>{children}</div>;

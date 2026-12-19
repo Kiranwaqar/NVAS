@@ -2,7 +2,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Radar, ServerCog, FileBarChart2, LineChart,
-  Settings, User, LogOut, Search, Sun, Moon, Menu,
+  User, LogOut, Search, Sun, Moon, Menu,
   ShieldAlert, Brain, Loader2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -21,7 +21,6 @@ const NAV = [
   { to: "/app/exploit-prediction", label: "AI Exploit Prediction", icon: Brain },
   { to: "/app/reports", label: "Reports", icon: FileBarChart2 },
   { to: "/app/analytics", label: "Analytics", icon: LineChart },
-  { to: "/app/settings", label: "Settings", icon: Settings },
   { to: "/app/profile", label: "Profile", icon: User },
 ];
 

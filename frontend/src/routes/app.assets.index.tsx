@@ -3,7 +3,7 @@ import { Download, Eye, RefreshCw, Trash2, Search } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, Badge, severityTone } from "@/components/nvas/ui";
+import { Card, Badge, severityTone, AdminOnlyNotice, ActionIcon, buttonSecondary } from "@/components/nvas/ui";
 import { assetsAPI, reportsAPI, saveResponseAsFile, scanAPI } from "@/lib/api";
 import { formatApiDate } from "@/lib/utils";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
@@ -119,18 +119,14 @@ function AssetsPage() {
             onClick={exportCsv}
             disabled={locked || busy === "export" || assets.length === 0}
             title={locked ? ADMIN_ONLY_NOTE : "Download the asset list as CSV"}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className={buttonSecondary}
           >
-            <Download className="h-4 w-4" /> {busy === "export" ? "Exporting…" : "Export CSV"}
+            <ActionIcon locked={locked} icon={Download} /> {busy === "export" ? "Exporting…" : "Export CSV"}
           </button>
         }
       />
 
-      {locked && (
-        <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
-          Viewing only. Rescanning, deleting and exporting are for admins.
-        </div>
-      )}
+      {locked && <AdminOnlyNotice action="Rescanning, deleting and exporting assets" />}
 
       <Card className="overflow-hidden p-0">
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">

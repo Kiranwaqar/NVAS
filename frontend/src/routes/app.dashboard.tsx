@@ -8,9 +8,9 @@ import {
 } from "recharts";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, StatCard, Badge, KevBadge, severityTone, formatProbability } from "@/components/nvas/ui";
+import { Card, StatCard, Badge, KevBadge, severityTone, formatProbability, buttonPrimary } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
-import { assetsAPI, dashboardAPI, scanAPI } from "@/lib/api";
+import { dashboardAPI, scanAPI } from "@/lib/api";
 import { tooltipProps } from "@/lib/chart-tooltip";
 
 export const Route = createFileRoute("/app/dashboard")({
@@ -18,7 +18,6 @@ export const Route = createFileRoute("/app/dashboard")({
   component: Dashboard,
 });
 
-const COLORS = ["var(--color-primary)", "var(--color-secondary)", "var(--color-accent)", "var(--color-success)", "var(--color-warning)"];
 // CVSS qualitative severity ratings (FIRST CVSS v3.1, section 5).
 const SEVERITY_COLORS: Record<string, string> = {
   NONE: "var(--color-muted-foreground)",
@@ -29,14 +28,14 @@ const SEVERITY_COLORS: Record<string, string> = {
 };
 
 function Dashboard() {
-  const [summary, setSummary] = useState<{ total_assets: number; active_assets: number } | null>(null);
-  const [networkSummary, setNetworkSummary] = useState<{ total_assets: number; active_hosts: number; total_ports: number } | null>(null);
   const [dashboardSummary, setDashboardSummary] = useState<{
+    total_assets: number;
+    active_assets: number;
+    total_ports: number;
     known_exploited_vulnerabilities: number;
     severity: { critical: number; high: number; medium: number; low: number };
   } | null>(null);
   const [severityDist, setSeverityDist] = useState<Record<string, number>>({});
-  const [osDist, setOsDist] = useState<{ os: string; count: number }[]>([]);
   const [priorityAssets, setPriorityAssets] = useState<any[]>([]);
   const [topVulns, setTopVulns] = useState<any[]>([]);
   const [scanCounts, setScanCounts] = useState({ running: 0, completed: 0 });
@@ -46,24 +45,15 @@ function Dashboard() {
     const load = async () => {
       setError(null);
       try {
-        const [
-          assetsSummary, networkSummaryData, dashSummary,
-          severity, os, assets, vulns, history,
-        ] = await Promise.all([
-          assetsAPI.summary(),
-          assetsAPI.networkSummary(),
+        const [dashSummary, severity, assets, vulns, history] = await Promise.all([
           dashboardAPI.summary(),
           dashboardAPI.assetSeverityDistribution(),
-          dashboardAPI.operatingSystems(),
           dashboardAPI.priorityAssets(),
           dashboardAPI.topVulnerabilities(),
           scanAPI.getHistory(),
         ]);
-        setSummary(assetsSummary);
-        setNetworkSummary(networkSummaryData);
         setDashboardSummary(dashSummary);
         setSeverityDist(severity);
-        setOsDist(os);
         setPriorityAssets(assets);
         setTopVulns(vulns.slice(0, 5));
         setScanCounts({
@@ -78,9 +68,9 @@ function Dashboard() {
     load();
   }, []);
 
-  const totalAssets = summary?.total_assets ?? 0;
-  const onlineHosts = networkSummary?.active_hosts ?? 0;
-  const openPorts = networkSummary?.total_ports ?? 0;
+  const totalAssets = dashboardSummary?.total_assets ?? 0;
+  const onlineHosts = dashboardSummary?.active_assets ?? 0;
+  const openPorts = dashboardSummary?.total_ports ?? 0;
   const criticalVulns = dashboardSummary?.severity.critical ?? 0;
   const knownExploited = dashboardSummary?.known_exploited_vulnerabilities ?? 0;
   const assetsCriticalOrHigh = (severityDist.CRITICAL ?? 0) + (severityDist.HIGH ?? 0);
@@ -88,7 +78,6 @@ function Dashboard() {
   const severityDistData = Object.entries(severityDist).map(([name, value]) => ({
     name, value, color: SEVERITY_COLORS[name] ?? "var(--color-primary)",
   }));
-  const osDistData = osDist.map((d) => ({ name: d.os, value: d.count }));
 
   return (
     <div>
@@ -96,7 +85,7 @@ function Dashboard() {
         title="Security Operations Overview"
         subtitle={error ?? "Real-time posture across discovered assets, exposures and active scans."}
         action={
-          <Link to="/app/scan" className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-foreground glow-primary" style={{ background: "var(--gradient-cyber)" }}>
+          <Link to="/app/scan" className={buttonPrimary} style={{ background: "var(--gradient-cyber)" }}>
             New Scan <ArrowUpRight className="h-4 w-4" />
           </Link>
         }
@@ -119,7 +108,7 @@ function Dashboard() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Card>
           <ChartHeader title="Asset Severity" subtitle="Assets by their most severe finding (CVSS rating)" />
           <div className="h-64">
@@ -142,22 +131,6 @@ function Dashboard() {
           </div>
         </Card>
 
-        <Card>
-          <ChartHeader title="Operating Systems" subtitle="Distribution across inventory" />
-          <div className="h-64">
-            <ResponsiveContainer>
-              <PieChart>
-                <Pie data={osDistData} dataKey="value" nameKey="name" outerRadius={90} label={{ fontSize: 10, fill: "var(--color-muted-foreground)" }}>
-                  {osDistData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                </Pie>
-                <Tooltip {...tooltipProps} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-
-      <div className="mt-4">
         <Card>
           <ChartHeader
             title="Priority Assets"

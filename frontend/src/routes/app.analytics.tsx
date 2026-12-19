@@ -18,23 +18,20 @@ function AnalyticsPage() {
   const [vendors, setVendors] = useState<{ name: string; value: number }[]>([]);
   const [osDist, setOsDist] = useState<{ name: string; value: number }[]>([]);
   const [vulnTrend, setVulnTrend] = useState<{ month: string; count: number }[]>([]);
-  const [topVulns, setTopVulns] = useState<{ cve: string; cvss: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
       setError(null);
       try {
-        const [vendorData, osData, trendData, vulnData] = await Promise.all([
+        const [vendorData, osData, trendData] = await Promise.all([
           dashboardAPI.vendors(),
           dashboardAPI.operatingSystems(),
           dashboardAPI.vulnerabilityTrends(),
-          dashboardAPI.topVulnerabilities(),
         ]);
         setVendors(vendorData.map((v: any) => ({ name: v.vendor, value: v.count })));
         setOsDist(osData.map((o: any) => ({ name: o.os, value: o.count })));
         setVulnTrend(trendData);
-        setTopVulns(vulnData.map((v: any) => ({ cve: v.cve, cvss: v.cvss ?? 0 })));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load analytics data");
       }
@@ -78,7 +75,7 @@ function AnalyticsPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="lg:col-span-2">
           <ChartHeader title="Vulnerabilities Over Time" subtitle="Newly discovered per month" />
           <div className="h-64">
             <ResponsiveContainer>
@@ -89,21 +86,6 @@ function AnalyticsPage() {
                 <Tooltip {...tooltipProps} />
                 <Line dataKey="count" stroke="var(--color-warning)" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card>
-          <ChartHeader title="Top Vulnerabilities" subtitle="Known-exploited (CISA KEV) first, then by CVSS score" />
-          <div className="h-64">
-            <ResponsiveContainer>
-              <BarChart data={topVulns} layout="vertical">
-                <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-                <XAxis type="number" domain={[0, 10]} stroke="var(--color-muted-foreground)" fontSize={11} />
-                <YAxis dataKey="cve" type="category" stroke="var(--color-muted-foreground)" fontSize={11} width={120} />
-                <Tooltip {...tooltipProps} />
-                <Bar dataKey="cvss" radius={[0, 8, 8, 0]} fill="var(--color-danger)" />
-              </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
