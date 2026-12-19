@@ -250,18 +250,59 @@ export const dashboardAPI = {
   summary: () => apiCall("/dashboard/summary"),
   vendors: () => apiCall("/dashboard/vendors"),
   operatingSystems: () => apiCall("/dashboard/operating-systems"),
-  riskDistribution: () => apiCall("/dashboard/risk-distribution"),
-  topRiskyAssets: () => apiCall("/dashboard/top-risky-assets"),
+  assetSeverityDistribution: () => apiCall("/dashboard/asset-severity-distribution"),
+  priorityAssets: () => apiCall("/dashboard/priority-assets"),
   vulnerabilityTrends: () => apiCall("/dashboard/vulnerability-trends"),
   topVulnerabilities: () => apiCall("/dashboard/top-vulnerabilities"),
 };
 
-// AI risk API
-export const aiRiskAPI = {
-  summary: () => apiCall("/ai/risk/summary"),
-  vulnerabilities: (limit = 1000) => apiCall(`/ai/risk/vulnerabilities?limit=${limit}`),
-  assets: (limit = 10) => apiCall(`/ai/risk/assets?limit=${limit}`),
-  modelInfo: () => apiCall("/ai/risk/model-info"),
+// AI exploit prediction API: the model's probability (0-1) that a CVE is
+// exploited in the wild, trained on CISA's Known Exploited Vulnerabilities catalog.
+export type PredictedVulnerability = {
+  id: number;
+  cve: string;
+  severity: string | null;
+  cvss: number | null;
+  epss: number | null;
+  epss_percentile: number | null;
+  known_exploited: boolean;
+  kev_date_added: string | null;
+  cwe_id: string | null;
+  product: string | null;
+  version: string | null;
+  description: string | null;
+  asset_id: number | null;
+  // null: outside the model's scope (published before 2016, no CVSS v3 vector,
+  // or stored before vectors were recorded: rescan to fill them in)
+  predicted_exploitation: number | null;
+};
+
+export type PredictedAsset = {
+  asset_id: number;
+  hostname: string | null;
+  ip_address: string | null;
+  highest_predicted_exploitation: number | null;
+  most_likely_exploited_cve: string | null;
+  vulnerability_count: number;
+  known_exploited_count: number;
+};
+
+export type PredictionSummary = {
+  vulnerabilities: number;
+  vulnerabilities_predicted: number;
+  vulnerabilities_not_predicted: number;
+  known_exploited: number;
+  expected_exploited: number;
+  assets_with_vulnerabilities: number;
+};
+
+export const exploitPredictionAPI = {
+  summary: (): Promise<PredictionSummary> => apiCall("/ai/exploit-prediction/summary"),
+  vulnerabilities: (limit = 5000): Promise<PredictedVulnerability[]> =>
+    apiCall(`/ai/exploit-prediction/vulnerabilities?limit=${limit}`),
+  assets: (limit = 10): Promise<PredictedAsset[]> =>
+    apiCall(`/ai/exploit-prediction/assets?limit=${limit}`),
+  modelInfo: () => apiCall("/ai/exploit-prediction/model-info"),
 };
 
 // Scan API
@@ -300,7 +341,7 @@ export type SearchAsset = {
   hostname?: string | null;
   os?: string | null;
   vendor?: string | null;
-  risk_level?: string | null;
+  highest_severity?: string | null;
 };
 
 export type SearchVulnerability = {
@@ -339,6 +380,9 @@ export const reportsAPI = {
 
   exportVulnerabilitiesCSV: () =>
     rawFetch("/reports/vulnerabilities/csv"),
+
+  exportVulnerabilitiesJSON: () =>
+    rawFetch("/reports/vulnerabilities/json"),
 };
 
 // Save a downloaded report as a file in the browser, using the server's

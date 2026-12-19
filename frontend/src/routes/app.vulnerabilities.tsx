@@ -7,16 +7,16 @@ import {
   ShieldAlert,
   Bug,
   Activity,
-  Brain,
+  Siren,
   ServerCog,
   X,
   ExternalLink,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PageHeader } from "@/components/nvas/app-shell";
-import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
+import { Card, StatCard, Badge, KevBadge, severityTone, formatProbability } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
-import { aiRiskAPI, assetsAPI, reportsAPI, saveResponseAsFile } from "@/lib/api";
+import { exploitPredictionAPI, assetsAPI, reportsAPI, saveResponseAsFile, type PredictedVulnerability } from "@/lib/api";
 import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
 import { toast } from "sonner";
 
@@ -31,21 +31,12 @@ export const Route = createFileRoute("/app/vulnerabilities")({
   component: VulnsPage,
 });
 
-interface VulnerabilitySummary {
-  id?: number;
-  asset_id?: number;
-  cve_id?: string;
-  cve?: string;
-  cvss_score?: number;
-  cvss?: number;
-  severity?: string;
-  product?: string;
-  version?: string;
-  epss?: number;
-  ai_risk_score?: number;
-  description?: string;
-  published_date?: string;
-  published?: string;
+type VulnerabilitySummary = PredictedVulnerability;
+
+// Remediation priority: CISA KEV first (BOD 22-01), then CVSS base score.
+function byPriority(a: VulnerabilitySummary, b: VulnerabilitySummary) {
+  if (a.known_exploited !== b.known_exploited) return a.known_exploited ? -1 : 1;
+  return (b.cvss ?? 0) - (a.cvss ?? 0);
 }
 
 interface AssetLookup {
@@ -63,6 +54,7 @@ function VulnsPage() {
     setPage(1);
   }, [initialQuery]);
   const [sev, setSev] = useState<string>("All");
+  const [kevOnly, setKevOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const isAdmin = useIsAdmin();
@@ -95,15 +87,13 @@ function VulnsPage() {
     const high = bySeverity("HIGH");
     const medium = bySeverity("MEDIUM");
     const low = bySeverity("LOW");
-    const avgCvss = total
-      ? vulns.reduce((sum, v) => sum + Number(v.cvss_score ?? v.cvss ?? 0), 0) / total
+    const scored = vulns.filter((v) => v.cvss != null);
+    const avgCvss = scored.length
+      ? scored.reduce((sum, v) => sum + Number(v.cvss), 0) / scored.length
       : 0;
-    const avgEpss = total ? vulns.reduce((sum, v) => sum + Number(v.epss ?? 0), 0) / total : 0;
-    const avgAiRisk = total
-      ? Math.round(vulns.reduce((sum, v) => sum + Number(v.ai_risk_score ?? 0), 0) / total)
-      : 0;
-    const assetsAtRisk = new Set(vulns.map((v) => v.asset_id)).size;
-    return { total, critical, high, medium, low, avgCvss, avgEpss, avgAiRisk, assetsAtRisk };
+    const knownExploited = vulns.filter((v) => v.known_exploited).length;
+    const affectedAssets = new Set(vulns.map((v) => v.asset_id).filter((id) => id != null)).size;
+    return { total, critical, high, medium, low, avgCvss, knownExploited, affectedAssets };
   }, [vulns]);
 
   useEffect(() => {
@@ -112,10 +102,10 @@ function VulnsPage() {
       setError(null);
       try {
         const [vulnData, assetData] = await Promise.all([
-          aiRiskAPI.vulnerabilities(),
+          exploitPredictionAPI.vulnerabilities(),
           assetsAPI.getAll(),
         ]);
-        setVulns(vulnData);
+        setVulns([...vulnData].sort(byPriority));
         setAssetsById(
           Object.fromEntries(assetData.map((a: any) => [a.id, { hostname: a.hostname, ip_address: a.ip_address }])),
         );
@@ -132,13 +122,13 @@ function VulnsPage() {
   const filtered = useMemo(
     () =>
       vulns.filter((v) => {
-        const cve = (v.cve_id ?? v.cve ?? "").toString();
-        const product = (v.product ?? v.version ?? "").toString();
+        const cve = (v.cve ?? "").toString();
+        const product = [v.product, v.version].filter(Boolean).join(" ");
         const m = [cve, product].join(" ").toLowerCase().includes(q.toLowerCase());
         const s = sev === "All" || (v.severity ?? "").toUpperCase() === sev.toUpperCase();
-        return m && s;
+        return m && s && (!kevOnly || v.known_exploited);
       }),
-    [q, sev, vulns],
+    [q, sev, kevOnly, vulns],
   );
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -147,7 +137,7 @@ function VulnsPage() {
     <div>
       <PageHeader
         title="Vulnerability Management"
-        subtitle="Enriched with CVSS, EPSS and AI-driven composite risk scoring."
+        subtitle="CVSS severity, FIRST EPSS, CISA KEV status and the AI exploit prediction. Known-exploited first, then by CVSS."
         action={
           <button
             onClick={exportCsv}
@@ -186,22 +176,16 @@ function VulnsPage() {
           accent="secondary"
         />
         <StatCard
-          icon={Brain}
-          label="AI Risk"
-          value={<Counter to={summary.avgAiRisk} />}
-          sub="Composite"
-          accent="primary"
-        />
-        <StatCard
-          icon={Activity}
-          label="Avg EPSS"
-          value={summary.avgEpss.toFixed(3)}
-          accent="secondary"
+          icon={Siren}
+          label="Known Exploited"
+          value={<Counter to={summary.knownExploited} />}
+          sub="In CISA KEV"
+          accent="danger"
         />
         <StatCard
           icon={ServerCog}
-          label="Assets at Risk"
-          value={<Counter to={summary.assetsAtRisk} />}
+          label="Affected Assets"
+          value={<Counter to={summary.affectedAssets} />}
           accent="warning"
         />
         <StatCard
@@ -253,6 +237,15 @@ function VulnsPage() {
               {s}
             </button>
           ))}
+          <button
+            onClick={() => {
+              setKevOnly((k) => !k);
+              setPage(1);
+            }}
+            className={`rounded-lg border border-border px-2.5 py-1 text-xs ${kevOnly ? "bg-danger/15 text-danger border-danger/40" : "hover:bg-foreground/10"}`}
+          >
+            Known exploited (KEV)
+          </button>
           <div className="ml-auto text-xs text-muted-foreground">
             Showing {rows.length} of {filtered.length}
           </div>
@@ -268,9 +261,10 @@ function VulnsPage() {
                   {[
                     "CVE",
                     "CVSS",
-                    "EPSS",
-                    "AI Risk",
                     "Severity",
+                    "EPSS",
+                    "KEV",
+                    "AI Prediction",
                     "Asset",
                     "Product / Version",
                   ].map((c) => (
@@ -283,13 +277,10 @@ function VulnsPage() {
               <tbody>
                 {rows.map((v) => {
                   const asset = v.asset_id != null ? assetsById[v.asset_id] : undefined;
-                  const cve = v.cve_id ?? v.cve ?? "N/A";
-                  const cvss = Number(v.cvss_score ?? v.cvss ?? 0);
-                  const severity = v.severity ?? "LOW";
+                  const cve = v.cve ?? "N/A";
+                  const severity = v.severity ?? "UNKNOWN";
                   const product = v.product ?? "Unknown";
                   const version = v.version ?? "";
-                  const epss = v.epss != null ? Number(v.epss).toFixed(3) : "N/A";
-                  const aiRisk = Math.round(v.ai_risk_score ?? 0);
                   return (
                     <tr
                       key={v.id ?? cve}
@@ -297,13 +288,14 @@ function VulnsPage() {
                       className="cursor-pointer border-t border-border hover:bg-foreground/5"
                     >
                       <td className="px-4 py-3 font-mono text-primary">{cve}</td>
-                      <td className="px-4 py-3 font-mono">{cvss.toFixed(1)}</td>
-                      <td className="px-4 py-3 font-mono text-muted-foreground">{epss}</td>
+                      <td className="px-4 py-3 font-mono">{v.cvss != null ? v.cvss.toFixed(1) : "—"}</td>
                       <td className="px-4 py-3">
-                        <RiskBar score={aiRisk} />
+                        <Badge tone={severityTone(severity)}>{severity}</Badge>
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={riskTone(severity)}>{severity}</Badge>
+                      <td className="px-4 py-3 font-mono text-muted-foreground">{formatProbability(v.epss)}</td>
+                      <td className="px-4 py-3">{v.known_exploited ? <KevBadge dateAdded={v.kev_date_added} /> : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-4 py-3 font-mono" title={v.predicted_exploitation == null ? "Outside the model's scope (published before 2016 or no CVSS v3 vector)" : "Predicted probability of exploitation"}>
+                        {v.predicted_exploitation == null ? <span className="text-muted-foreground">—</span> : formatProbability(v.predicted_exploitation)}
                       </td>
                       <td className="px-4 py-3 font-medium">
                         {asset?.hostname || asset?.ip_address || v.asset_id}
@@ -354,25 +346,6 @@ function VulnsPage() {
   );
 }
 
-function RiskBar({ score }: { score: number }) {
-  const color =
-    score >= 80
-      ? "var(--color-danger)"
-      : score >= 60
-        ? "var(--color-warning)"
-        : score >= 40
-          ? "var(--color-secondary)"
-          : "var(--color-success)";
-  return (
-    <div className="flex items-center gap-2">
-      <div className="h-1.5 w-16 rounded-full bg-muted">
-        <div className="h-full rounded-full" style={{ width: `${score}%`, background: color }} />
-      </div>
-      <span className="font-mono text-xs">{score}</span>
-    </div>
-  );
-}
-
 function VulnDrawer({
   v,
   asset,
@@ -382,15 +355,18 @@ function VulnDrawer({
   asset?: AssetLookup;
   onClose: () => void;
 }) {
-  const cve = v.cve_id ?? v.cve ?? "N/A";
-  const cvss = Number(v.cvss_score ?? v.cvss ?? 0);
-  const epss = v.epss != null ? Number(v.epss) : null;
-  const aiRisk = Math.round(v.ai_risk_score ?? 0);
-  const severity = v.severity ?? "LOW";
-  const published = v.published_date ?? v.published ?? "Unknown";
+  const cve = v.cve ?? "N/A";
+  const severity = v.severity ?? "UNKNOWN";
   const description = v.description ?? "No description available.";
-  const references =
-    cve !== "N/A" ? [{ label: "NVD", url: `https://nvd.nist.gov/vuln/detail/${cve}` }] : [];
+  const cweNumber = v.cwe_id?.startsWith("CWE-") ? v.cwe_id.slice(4) : null;
+  const references = [
+    ...(cve !== "N/A" ? [{ label: "NVD", url: `https://nvd.nist.gov/vuln/detail/${cve}` }] : []),
+    ...(v.known_exploited
+      ? [{ label: "CISA KEV catalog", url: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog" }]
+      : []),
+    ...(cweNumber ? [{ label: v.cwe_id!, url: `https://cwe.mitre.org/data/definitions/${cweNumber}.html` }] : []),
+    { label: "FIRST EPSS", url: "https://www.first.org/epss/" },
+  ];
 
   return (
     <>
@@ -412,7 +388,8 @@ function VulnDrawer({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm text-primary">{cve}</span>
-              <Badge tone={riskTone(severity)}>{severity}</Badge>
+              <Badge tone={severityTone(severity)}>{severity}</Badge>
+              {v.known_exploited && <KevBadge dateAdded={v.kev_date_added} />}
             </div>
             <div className="mt-1 text-base font-semibold">{description}</div>
           </div>
@@ -426,23 +403,33 @@ function VulnDrawer({
 
         <div className="space-y-4 p-5">
           <div className="grid grid-cols-3 gap-3">
-            <Metric label="CVSS" value={cvss.toFixed(1)} tone="danger" />
-            <Metric label="EPSS" value={epss != null ? epss.toFixed(3) : "N/A"} tone="warning" />
-            <Metric label="AI Risk" value={String(aiRisk)} tone="primary" />
+            <Metric label="CVSS" value={v.cvss != null ? v.cvss.toFixed(1) : "N/A"} tone="danger" />
+            <Metric label="EPSS" value={formatProbability(v.epss)} tone="warning" />
+            <Metric label="AI Prediction" value={v.predicted_exploitation == null ? "N/A" : formatProbability(v.predicted_exploitation)} tone="primary" />
           </div>
 
-          <Section title="How this score was calculated">
-            The AI risk score of <b>{aiRisk}</b> comes from a model trained on real NVD/EPSS data,
-            combining CVSS severity ({cvss.toFixed(1)}/10)
-            {epss != null ? `, EPSS exploitation probability (${(epss * 100).toFixed(1)}%)` : ""}, and
-            the reported severity ({severity}).
+          <Section title="What these numbers mean">
+            <ul className="list-disc space-y-1 pl-4">
+              <li><b>CVSS {v.cvss != null ? v.cvss.toFixed(1) : "N/A"} ({severity})</b>: how severe the flaw is if exploited, from NVD (FIRST CVSS standard).</li>
+              <li><b>EPSS {formatProbability(v.epss)}</b>: FIRST's estimated probability of exploitation activity in the next 30 days.</li>
+              <li>
+                <b>{v.known_exploited ? `In CISA KEV since ${v.kev_date_added}` : "Not in CISA KEV"}</b>:
+                {v.known_exploited ? " exploitation in the wild is confirmed; CISA recommends prioritizing these (BOD 22-01)." : " no confirmed exploitation on CISA's list."}
+              </li>
+              <li>
+                <b>AI prediction {v.predicted_exploitation == null ? "unavailable" : formatProbability(v.predicted_exploitation)}</b>:
+                {v.predicted_exploitation == null
+                  ? " the model covers CVEs published from 2016 with a CVSS v3 vector. If this one qualifies, rescan the asset to record its vector."
+                  : " the model's probability that this CVE is exploited in the wild, learned from CISA KEV using its CVSS v3 metrics and weakness type."}
+              </li>
+            </ul>
           </Section>
 
           <div className="grid grid-cols-2 gap-3 text-sm">
             <KV k="Product" v={v.product ?? "Unknown"} />
             <KV k="Version" v={v.version ?? "Unknown"} />
             <KV k="Asset" v={asset?.hostname || asset?.ip_address || v.asset_id || "Unknown"} />
-            <KV k="Published" v={published} />
+            <KV k="Weakness" v={v.cwe_id ?? "Not specified"} />
           </div>
 
           <Section title="References">

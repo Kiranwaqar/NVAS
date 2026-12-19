@@ -59,7 +59,7 @@ def get_recent_activity(db: Session):
 
             "hostname": asset.hostname,
 
-            "risk_level": asset.risk_level
+            "highest_severity": asset.highest_severity
 
         })
 

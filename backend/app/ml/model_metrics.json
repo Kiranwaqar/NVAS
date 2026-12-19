@@ -1,23 +1,75 @@
 {
-  "algorithm": "RandomForestRegressor",
-  "training_samples": 7985,
-  "test_samples": 1997,
-  "mae": 3.312,
-  "r2": 0.935,
-  "accuracy": 0.8503,
-  "precision": 0.859,
-  "recall": 0.8503,
-  "f1": 0.8519,
-  "feature_importances": {
-    "cvss_score": 0.8769,
-    "epss_score": 0.0509,
-    "epss_percentile": 0.0511,
-    "severity_ordinal": 0.0212
+  "task": "Probability that a CVE has been exploited in the wild (listed in CISA KEV)",
+  "algorithm": "HistGradientBoostingClassifier (scikit-learn)",
+  "trained_at": "2026-12-19T16:38:28+00:00",
+  "data_collected_at": "2026-12-19T16:20:47+00:00",
+  "scope": "CVEs published from 2016-01-01 with a CVSS v3 vector",
+  "training_cves": 12681,
+  "test_cves": 3171,
+  "exploited_in_training": 1332,
+  "exploited_in_test": 333,
+  "boosting_iterations": 46,
+  "features": [
+    "cvss3_AV",
+    "cvss3_AC",
+    "cvss3_PR",
+    "cvss3_UI",
+    "cvss3_S",
+    "cvss3_C",
+    "cvss3_I",
+    "cvss3_A",
+    "cwe"
+  ],
+  "sample_prevalence": 0.105039,
+  "population_prevalence": 0.004892,
+  "evaluation": {
+    "model": {
+      "roc_auc": 0.8077,
+      "average_precision": 0.3175,
+      "brier_score": 0.0816
+    },
+    "benchmark_cvss_base_score": {
+      "roc_auc": 0.7364,
+      "average_precision": 0.224
+    },
+    "on_cves_with_epss": {
+      "cves": 3171,
+      "model": {
+        "roc_auc": 0.8077,
+        "average_precision": 0.3175
+      },
+      "benchmark_epss": {
+        "roc_auc": 0.9612,
+        "average_precision": 0.7995
+      }
+    },
+    "time_based_check": {
+      "trained_on": "CVEs published before 2023-01-01 (5799, 843 exploited)",
+      "tested_on": "CVEs published from 2023-01-01 (10053, 822 exploited)",
+      "model": {
+        "roc_auc": 0.7733,
+        "average_precision": 0.2345
+      },
+      "benchmark_cvss_base_score": {
+        "roc_auc": 0.7496,
+        "average_precision": 0.2169
+      }
+    }
   },
-  "kev_ground_truth_validation": {
-    "kev_cves_in_test_set": 21,
-    "avg_predicted_score_kev": 83.68,
-    "avg_predicted_score_non_kev": 47.14,
-    "difference": 36.54
-  }
+  "permutation_importance_roc_auc": {
+    "cwe": 0.1068,
+    "cvss3_C": 0.0609,
+    "cvss3_PR": 0.0308,
+    "cvss3_I": 0.0269,
+    "cvss3_A": 0.0164,
+    "cvss3_AV": 0.013,
+    "cvss3_S": 0.0117,
+    "cvss3_AC": 0.0058,
+    "cvss3_UI": 0.0021
+  },
+  "notes": [
+    "Probabilities served by the API are corrected from the training mix to the real share of exploited CVEs (Saerens et al., 2002).",
+    "Brier score and average precision are measured at the training mix of exploited CVEs; ROC AUC does not depend on the mix.",
+    "EPSS uses publicly reported exploitation among its inputs, so it is a strong reference rather than an independent one."
+  ]
 }

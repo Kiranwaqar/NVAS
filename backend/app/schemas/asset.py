@@ -15,5 +15,6 @@ class AssetResponse(BaseModel):
     vendor: str | None = None
     scan_type: str | None = None
     last_seen: datetime | None = None
-    risk_score: float | None = None
-    risk_level: str | None = None
+    highest_cvss: float | None = None
+    highest_severity: str | None = None
+    known_exploited_count: int | None = None

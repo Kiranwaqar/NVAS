@@ -19,7 +19,7 @@ The production server is on a free plan that sleeps when idle, so the first requ
 - [Vulnerabilities](#vulnerabilities)
 - [Search](#search)
 - [Dashboard](#dashboard)
-- [AI risk](#ai-risk)
+- [AI exploit prediction](#ai-exploit-prediction)
 - [Reports](#reports)
 - [Health check](#health-check)
 
@@ -218,8 +218,11 @@ Asset fields, used by several endpoints below:
 | `mac_address`, `vendor` | from the network card, when Nmap can see it |
 | `scan_type` | `"network-range"` |
 | `last_seen` | UTC time of the latest scan |
-| `risk_score` | `0`–`100` |
-| `risk_level` | `"LOW"`, `"MEDIUM"`, `"HIGH"` or `"CRITICAL"` |
+| `highest_cvss` | Highest CVSS base score among its vulnerabilities, e.g. `9.8`; `null` if it has none |
+| `highest_severity` | Most severe CVSS rating among them: `"NONE"`, `"LOW"`, `"MEDIUM"`, `"HIGH"` or `"CRITICAL"` |
+| `known_exploited_count` | How many of its vulnerabilities are in CISA's Known Exploited Vulnerabilities (KEV) catalog |
+
+These are a summary of the asset's findings, not a calculated risk score: nothing is weighted or added up. See [Scoring and sources](README.md#scoring-and-sources).
 
 ### GET /assets
 
@@ -241,15 +244,20 @@ One asset with everything about it. The same answer as `/assets/{asset_id}/detai
   "ip_address": "172.30.0.10",
   "hostname": "web-apache",
   "os": "Linux 4.15 - 5.19",
-  "risk_score": 100.0,
-  "risk_level": "CRITICAL",
+  "highest_cvss": 9.8,
+  "highest_severity": "CRITICAL",
+  "known_exploited_count": 2,
   "summary": { "open_ports": 1, "vulnerabilities": 100, "critical": 21, "high": 51, "medium": 25, "low": 3 },
   "ports": [ { "id": 3, "port": 80, "service": "http", "state": "open" } ],
-  "vulnerabilities": [ { "id": 7, "cve": "CVE-2021-41773", "product": "Apache httpd", "version": "2.4.49", "severity": "CRITICAL" } ]
+  "vulnerabilities": [ {
+    "id": 7, "cve": "CVE-2021-41773", "product": "Apache httpd", "version": "2.4.49",
+    "severity": "CRITICAL", "cvss": 9.8, "known_exploited": true, "kev_date_added": "2021-11-03",
+    "cvss3_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "cwe_id": "CWE-22"
+  } ]
 }
 ```
 
-(Shortened: the full answer also has every asset field above, and all vulnerabilities.) Errors: `404` no such asset.
+(Shortened: the full answer also has every asset field above, and all vulnerabilities, known-exploited first and then by CVSS.) Errors: `404` no such asset.
 
 ### GET /assets/{asset_id}/details
 
@@ -291,7 +299,9 @@ Errors: `404` no such asset.
 
 ## Vulnerabilities
 
-A vulnerability is one known CVE affecting a service on an asset, from NVD, with an EPSS score from FIRST.org. There is one row per asset + port + CVE.
+A vulnerability is one known CVE affecting a service on an asset, from NVD, with an EPSS score from FIRST. There is one row per asset + port + CVE.
+
+Besides the CVSS score and severity, each vulnerability carries what its NVD record says: `cvss3_vector` and `cvss2_vector` (the CVSS base metrics), `cwe_id` (the MITRE weakness type), and `kev_date_added`, the date CISA added the CVE to its Known Exploited Vulnerabilities catalog (`null` if it is not listed). `known_exploited` is `true` when `kev_date_added` is set. Rows stored before these fields existed get them on the next scan.
 
 ### GET /vulnerabilities/
 
@@ -304,7 +314,8 @@ A page of vulnerabilities. All query parameters are optional.
 | `cve` | CVE ID contains this text |
 | `product`, `version` | Product or version contains this text |
 | `min_cvss`, `max_cvss` | CVSS range |
-| `sort` | `cvss`, `epss` or `date`: highest or newest first |
+| `known_exploited` | `true`: only CVEs in CISA KEV; `false`: only those not in it |
+| `sort` | `cvss`, `epss` or `date`: highest or newest first; `priority`: CISA KEV first, then CVSS |
 | `page` | Page number, default 1 |
 | `limit` | Per page, 1–100, default 10 |
 
@@ -317,6 +328,8 @@ A page of vulnerabilities. All query parameters are optional.
       "cve_id": "CVE-2021-41773", "product": "Apache httpd", "version": "2.4.49",
       "cvss_score": 9.8, "severity": "CRITICAL",
       "epss_score": 0.99992, "epss_percentile": 1.0,
+      "cvss3_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "cvss2_vector": "AV:N/AC:L/Au:N/C:P/I:N/A:N",
+      "cwe_id": "CWE-22", "kev_date_added": "2021-11-03", "known_exploited": true,
       "description": "A flaw was found in a change made to path normalization in Apache HTTP Server 2.4.49...",
       "published_date": "2021-10-05T09:15:07.593", "created_at": "2026-12-18T19:51:40"
     }
@@ -331,9 +344,12 @@ One vulnerability with the asset and port it affects.
 ```json
 {
   "id": 7, "cve": "CVE-2021-41773", "severity": "CRITICAL", "cvss": 9.8,
-  "epss": 0.99992, "epss_percentile": 1.0, "product": "Apache httpd", "version": "2.4.49",
+  "epss": 0.99992, "epss_percentile": 1.0, "known_exploited": true, "kev_date_added": "2021-11-03",
+  "cvss3_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "cvss2_vector": "AV:N/AC:L/Au:N/C:P/I:N/A:N",
+  "cwe_id": "CWE-22", "product": "Apache httpd", "version": "2.4.49",
   "published": "2021-10-05T09:15:07.593", "description": "...",
-  "asset": { "id": 2, "hostname": "web-apache", "ip_address": "172.30.0.10", "risk_score": 100.0, "risk_level": "CRITICAL" },
+  "asset": { "id": 2, "hostname": "web-apache", "ip_address": "172.30.0.10",
+             "highest_cvss": 9.8, "highest_severity": "CRITICAL", "known_exploited_count": 2 },
   "port": { "id": 3, "port": 80, "service": "http", "state": "open" }
 }
 ```
@@ -365,10 +381,10 @@ Aggregated numbers for the dashboard and analytics pages.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /dashboard/summary` | `total_assets`, `active_assets`, `total_ports`, `total_vulnerabilities` and `severity` counts (`critical`, `high`, `medium`, `low`) |
-| `GET /dashboard/risk-distribution` | Assets per risk level: `{ "LOW": 2, "MEDIUM": 0, "HIGH": 0, "CRITICAL": 3 }` |
-| `GET /dashboard/top-risky-assets` | Assets with the highest risk scores |
-| `GET /dashboard/top-vulnerabilities` | Vulnerabilities with the highest CVSS |
+| `GET /dashboard/summary` | `total_assets`, `active_assets`, `total_ports`, `total_vulnerabilities`, `known_exploited_vulnerabilities` (in CISA KEV) and `severity` counts (`critical`, `high`, `medium`, `low`) |
+| `GET /dashboard/asset-severity-distribution` | Assets by their most severe finding: `{ "NONE": 1, "LOW": 0, "MEDIUM": 1, "HIGH": 0, "CRITICAL": 3 }` |
+| `GET /dashboard/priority-assets` | Assets with known-exploited (CISA KEV) vulnerabilities first, then by highest CVSS; each with `highest_cvss`, `highest_severity`, `known_exploited_count` |
+| `GET /dashboard/top-vulnerabilities` | Vulnerabilities in priority order: CISA KEV first, then by CVSS; each with `known_exploited` |
 | `GET /dashboard/vendors` | Assets per hardware vendor |
 | `GET /dashboard/operating-systems` | Assets per detected OS |
 | `GET /dashboard/vulnerability-statistics` | Counts and average CVSS and EPSS |
@@ -380,16 +396,16 @@ Aggregated numbers for the dashboard and analytics pages.
 
 ---
 
-## AI risk
+## AI exploit prediction
 
-Scores from a Random Forest model trained offline on about 10,000 real CVEs (`backend/app/ml/`). It scores each vulnerability from its CVSS, EPSS, EPSS percentile and severity, 0–100.
+A machine-learning classifier (`backend/app/ml/`) gives the probability, from 0 to 1, that a CVE is exploited in the wild. It learned from CISA's Known Exploited Vulnerabilities catalog, using each CVE's CVSS v3 base metrics and CWE. It covers CVEs published from 2016 with a CVSS v3 vector; for others `predicted_exploitation` is `null`. See [The AI exploit prediction model](README.md#the-ai-exploit-prediction-model) for how it was built and evaluated.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /ai/risk/summary` | `composite_risk` (the average AI score), `security_score` (100 minus it), `vulnerabilities_scored`, `assets_at_risk` (assets with at least one vulnerability) |
-| `GET /ai/risk/vulnerabilities?limit=10` | Vulnerabilities ranked by AI score, each with `ai_risk_score` |
-| `GET /ai/risk/assets?limit=10` | Assets ranked by their highest AI score, with `ai_risk_level` and `vulnerability_count` |
-| `GET /ai/risk/model-info` | The model's algorithm, test metrics (MAE, R², accuracy, precision, recall, F1), feature importances, and its check against CISA's Known Exploited Vulnerabilities list |
+| `GET /ai/exploit-prediction/summary` | `vulnerabilities`, `vulnerabilities_predicted`, `vulnerabilities_not_predicted`, `known_exploited` (in CISA KEV), `expected_exploited` (the sum of the predicted probabilities, i.e. the expected number exploited) and `assets_with_vulnerabilities` |
+| `GET /ai/exploit-prediction/vulnerabilities?limit=10` | Vulnerabilities, most likely exploited first (unpredicted last), each with `predicted_exploitation`, `cvss`, `severity`, `epss`, `known_exploited`, `kev_date_added` and `cwe_id`. `limit` 1–5000 |
+| `GET /ai/exploit-prediction/assets?limit=10` | Assets ranked by `highest_predicted_exploitation` (their vulnerability most likely to be exploited, named in `most_likely_exploited_cve`), with `vulnerability_count` and `known_exploited_count` |
+| `GET /ai/exploit-prediction/model-info` | The model's task, algorithm, scope, training data, held-out evaluation (ROC AUC, average precision, Brier score) against the CVSS and EPSS benchmarks, a time-based check, and permutation feature importance |
 
 ---
 
@@ -399,11 +415,11 @@ Scores from a Random Forest model trained offline on about 10,000 real CVEs (`ba
 
 | Endpoint | File |
 |---|---|
-| `GET /reports/pdf` | Security assessment: scope and scan history, executive summary with key findings, severity and risk charts, highest-risk assets and vulnerabilities, asset inventory. Named `scanvas-assessment-YYYY-MM-DD.pdf` |
-| `GET /reports/vulnerabilities/pdf` | The same summary plus a detail card for every vulnerability, most severe first. Named `scanvas-vulnerabilities-YYYY-MM-DD.pdf` |
-| `GET /reports/csv` | Assets as CSV |
+| `GET /reports/pdf` | Security assessment: scope and scan history, executive summary with key findings, severity charts, priority assets and vulnerabilities (CISA KEV first), asset inventory, and the methodology and sources. Named `scanvas-assessment-YYYY-MM-DD.pdf` |
+| `GET /reports/vulnerabilities/pdf` | The same summary plus a detail card for every vulnerability (with its KEV status, CVSS vector and CWE), known-exploited first. Named `scanvas-vulnerabilities-YYYY-MM-DD.pdf` |
+| `GET /reports/csv` | Assets as CSV, with each asset's highest CVSS, highest severity and known-exploited count |
 | `GET /reports/json` | Assets with their ports as JSON |
-| `GET /reports/vulnerabilities/csv` | Every vulnerability with its asset and port, as CSV |
+| `GET /reports/vulnerabilities/csv` | Every vulnerability with its asset and port, KEV status, CVSS vector and CWE, as CSV, in priority order (CISA KEV first, then CVSS) |
 | `GET /reports/vulnerabilities/json` | The same, as JSON |
 
 ---

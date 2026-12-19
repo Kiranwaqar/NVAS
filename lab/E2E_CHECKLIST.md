@@ -6,6 +6,8 @@ Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus th
 
 **How this was run:** every step was checked twice. First through the API with scripts, then in the real frontend (Vite dev server, `VITE_API_URL=http://localhost:8000`) driven by headless Chromium via Playwright, which logged in through the forms, clicked through every page, took screenshots, and recorded every console error and failed request. The browser run found four bugs (issues 8–11), all fixed and re-tested before the final run recorded here. A later browser check found a fifth (issue 12, fixed and re-tested), and showed that A3 had been passed by mistake the first time.
 
+> **Re-run on 2026-12-19 after the switch to standard measures** (uncommitted working tree on top of `972e1fa`). Every step below was run again through the API on a fresh lab database, and every page was opened in headless Chromium. All steps pass, with no console errors and no failed requests. Steps C1, C4, C5 and D5 changed meaning, and their rows now record the new behaviour. Other differences from the first run: 139 vulnerabilities instead of 140 (NVD now lists 33 Redis 5.0.7 CVEs, not 34). New checks were added: C7b (KEV filter), D5b (the old `/dashboard/risk-distribution` and `/ai/risk/*` paths now return 404) and F3b (the CSV exports have the new columns). The run found three small issues (13–15), all fixed and re-tested.
+
 ## A. Accounts and access
 
 | # | Step | Expected | Result | Notes |
@@ -32,14 +34,15 @@ Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus th
 
 | # | Step | Expected | Result | Notes |
 |---|---|---|---|---|
-| C1 | Assets page lists the discovered hosts | IPs, hostnames, open ports and risk levels shown | Pass | Assets page lists the hosts with IP, hostname and risk level |
+| C1 | Assets page lists the discovered hosts | IPs, hostnames, open ports and most severe rating shown | Pass | Each asset has `highest_cvss`, `highest_severity` and `known_exploited_count`, and no `risk_score` or `risk_level`. The page shows a Severity column and KEV badges |
 | C2 | Open `172.30.0.10` (Apache) | Port 80 open, service `http`, product Apache httpd 2.4.49 | Pass | Port 80 open, service `http`; "Apache httpd · 2.4.49" shown on every vulnerability row (not in the ports table; see issue 6). OS showed "Unknown" after a quick rescan (issue 11, fixed) |
 | C3 | Apache's vulnerabilities | About 100 CVEs, including CVE-2021-41773 and CVE-2021-42013 with CVSS 9.8 | Pass | 100 CVEs, matching NVD's own count for 2.4.49 exactly; CVE-2021-41773 and CVE-2021-42013 both CVSS 9.8 |
-| C4 | Apache's risk level | CRITICAL | Pass | CRITICAL, score 100 |
+| C4 | Apache's summary | Most severe CRITICAL, highest CVSS 9.8, KEV-listed CVEs listed first | Pass | CRITICAL, 9.8, 4 KEV-listed CVEs. CVE-2021-41773 is in KEV since 2021-11-03, with vector `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` and CWE-22. `sort=priority` lists all 4 KEV CVEs first |
 | C4b | nginx (172.30.0.11) | About 6 CVEs, including CVE-2021-23017 | Pass | 6 CVEs including CVE-2021-23017 (CVSS 7.7) |
-| C5 | `quiet-host` (172.30.0.13) | No open ports, LOW risk | Pass | No open ports, 0 CVEs, LOW |
+| C5 | `quiet-host` (172.30.0.13) | No open ports, severity NONE | Pass | No open ports, 0 CVEs; NONE, no CVSS, 0 KEV |
 | C6 | Vulnerabilities page: filter by severity CRITICAL | Only critical items shown | Pass | 22 results, all CRITICAL |
 | C7 | Vulnerabilities page: search `2021-41773` | Matching CVE shown | Pass | Exactly CVE-2021-41773 |
+| C7b | Vulnerabilities page: "Known exploited (KEV)" filter | Only KEV-listed CVEs shown | Pass | 5 CVEs (4 Apache, 1 nginx), all KEV. The browser shows "Showing 5 of 5" |
 | C8 | Redis (172.30.0.12) | Port 6379 open, service Redis 5.0.7 (this was missed before the extra-ports fix) | Pass after fix | Port 6379 open, service `redis`, Redis 5.0.7. Only 6 of 34 CVEs found at first; see issue 4 |
 
 ## D. Search, dashboard, AI risk, analytics
@@ -49,8 +52,9 @@ Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus th
 | D1 | Top search bar: type `apache` | Dropdown shows the Apache asset and its CVEs | Pass | Dropdown shows the Apache asset, then CVE-2021-41773, CVE-2021-42013 and three more Apache CVEs |
 | D2 | Pick a CVE from the dropdown | Vulnerabilities page opens filtered to that CVE | Pass | Opens `/app/vulnerabilities?q=CVE-2021-41773`; the table shows exactly that one CVE |
 | D3 | Pick an asset from the dropdown | That asset's detail page opens | Pass | Opens `/app/assets/1` with the Apache host's details |
-| D4 | Dashboard numbers | Match the Assets and Vulnerabilities pages | Pass | API: 6 assets, 5 ports, 140 vulns (22/75/36/7), matching the lists. Browser (after G1): 5 assets, 5 ports, 22 critical, 3 assets at risk |
-| D5 | AI Risk page | Scores shown; Apache ranks at or near the top | Pass | Apache ranks first (AI score 99.6), then Redis 96.5, nginx 85.7. Page loads in well under a second after the issue 8 fix |
+| D4 | Dashboard numbers | Match the Assets and Vulnerabilities pages | Pass | Re-run: 6 assets, 139 vulnerabilities, 5 known exploited, matching the lists; severity chart NONE 3, HIGH 1, CRITICAL 2; Priority Assets list Apache (4 KEV), nginx (1 KEV), then Redis (CVSS 9.9, no KEV). First run: API: 6 assets, 5 ports, 140 vulns (22/75/36/7), matching the lists. Browser (after G1): 5 assets, 5 ports, 22 critical, 3 assets at risk |
+| D5 | AI Exploit Prediction page | Probabilities shown; out-of-scope CVEs have none; the KEV-listed Apache CVEs rank at or near the top | Pass | 127 of 139 CVEs have a prediction (12 are out of scope: published before 2016 or without a CVSS v3 vector). The top two are CVE-2021-41773 and CVE-2021-42013 (both KEV), at 2.4% each, about 5× the 0.49% base rate. Mean prediction is 1.4% for KEV CVEs and 0.4% for the rest. Apache ranks first among assets. The page shows the evaluation table (model 0.81, CVSS alone 0.74, EPSS 0.96) and the method |
+| D5b | Old paths | `/ai/risk/summary` and `/dashboard/risk-distribution` are gone | Pass | Both return 404 |
 | D6 | Analytics page | Charts render with the lab data, no errors | Pass | All 4 charts draw with lab data (vendor, OS, vulnerabilities over time, top CVEs); no console errors |
 
 ## E. Scheduled scans
@@ -69,6 +73,7 @@ Tester: Claude Code (automated run)  Date: 2026-12-06  Commit: `c9b61a1` plus th
 | F1 | Download the security assessment PDF | Opens; summary numbers match the dashboard; charts and tables filled in | Pass | 3 pages; summary (6 assets, 5 ports, 140 vulns, 22 critical, 75 high) matches the dashboard; charts and tables filled in |
 | F2 | Download the vulnerability report PDF | One card per vulnerability, most severe first | Pass | 31 pages, all 140 CVEs, most severe first (CVE-2025-49844, CVSS 9.9) |
 | F3 | Download CSV and JSON | Files open and list the lab assets | Pass | Asset CSV/JSON list 6 assets; vulnerability CSV/JSON list 140 |
+| F3b | Export columns (re-run) | CSVs show the standard measures | Pass | Asset CSV: Highest CVSS, Highest Severity, Known Exploited (CISA KEV). Vulnerability CSV adds KEV status and date, CVSS vector and CWE |
 | F4 | Filenames | PDFs are named with today's date | Pass | `scanvas-assessment-2026-12-06.pdf`, `scanvas-vulnerabilities-2026-12-06.pdf`. CSV/JSON files have no date (`assets_report.csv`); see issue 7 |
 
 ## G. Housekeeping
@@ -97,4 +102,9 @@ The first three rows come from the dry run on 2026-12-03, before this checklist 
 | 10 | B7 | Scan history on the Live Scan page showed the current time for every scan (it read fields the API doesn't send), and all dates were off by the browser's UTC offset (the API sends UTC without a timezone) | Medium | Fixed (read `started_at`; treat API times as UTC) |
 | 11 | C2 | A quick rescan (no OS detection) reset a known OS to "Unknown"; seen after the E1 schedule rescanned Apache | Medium | Fixed (a rescan only overwrites OS, MAC, vendor and hostname with values it actually found) |
 | 12 | A3 | The Reports page reports success and failure with pop-up (toast) messages, but the component that displays them was never added to the app, so a refused download, and a successful one, showed nothing | Medium | Fixed (toast display added to the app root, following the dark/light theme); re-tested in the browser |
+| 13 | D5 | The first AI request after a backend restart took about 8 s while the model loaded | Low | Fixed (model loaded at startup; first request 0.5 s) |
+| 14 | C4, F1 | EPSS 0.99992 was shown as "100%" (app) and "100.0%" (PDF), which reads as a certainty | Low | Fixed (shown as ">99%" / ">99.9%") |
+| 15 | D5 | The AI page's method card said the random sample was "drawn evenly across publication dates"; each period is sampled in proportion to its size | Low | Fixed (wording) |
+| 16 | — | Found while reviewing the frontend after the re-run, not by the lab, which uses SQLite: sorts on CVSS, EPSS, publication date and highest CVSS put empty values first on PostgreSQL (production), so a CVE with no score would have been listed above the 9.8s, and an asset with no findings above Apache | Medium | Fixed (`nulls_last` on every such sort; a test checks the SQL generated for PostgreSQL) |
+| 17 | — | The Vulnerabilities page's Export button did nothing, and the vulnerability CSV and JSON exports could not be downloaded from the app | Low | Fixed (the button downloads the vulnerability CSV; the Reports page offers both files, in priority order) |
 | | | | | |

@@ -94,7 +94,7 @@ function AnalyticsPage() {
         </Card>
 
         <Card>
-          <ChartHeader title="Top Vulnerabilities" subtitle="By CVSS score" />
+          <ChartHeader title="Top Vulnerabilities" subtitle="Known-exploited (CISA KEV) first, then by CVSS score" />
           <div className="h-64">
             <ResponsiveContainer>
               <BarChart data={topVulns} layout="vertical">
