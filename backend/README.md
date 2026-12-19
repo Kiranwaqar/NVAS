@@ -63,7 +63,7 @@ Open http://127.0.0.1:8000/docs.
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | e.g. `sqlite:///./test.db` locally, or a PostgreSQL URL |
+| `DATABASE_URL` | e.g. `sqlite:///./scanvas.db` locally, or a PostgreSQL URL |
 | `SECRET_KEY` | Long random string used to sign login tokens. Never commit it. |
 | `CORS_ORIGINS` | Comma-separated frontend URLs allowed to call the API, e.g. `http://localhost:8080` |
 | `ALLOWED_SCAN_NETWORKS` | Comma-separated CIDR ranges you are authorized to scan. Scanning is refused outside these. |

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.asset import Asset
@@ -68,9 +68,7 @@ def get_asset(
     )
 
     if not asset_details:
-        return {
-            "message": "Asset not found"
-        }
+        raise HTTPException(status_code=404, detail="Asset not found")
 
     return asset_details
 
@@ -101,7 +99,7 @@ def delete_asset(
     ).first()
 
     if not asset:
-        return {"message": "Asset not found"}
+        raise HTTPException(status_code=404, detail="Asset not found")
 
     # cascade="all, delete-orphan" on Asset.ports/vulnerabilities handles
     # deleting related ports and vulnerabilities automatically

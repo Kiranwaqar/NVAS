@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.scan_log import ScanLog
@@ -18,6 +18,6 @@ def get_scan_status(scan_id: int, db: Session = Depends(get_db)):
     scan = db.query(ScanLog).filter(ScanLog.id == scan_id).first()
 
     if not scan:
-        return {"message": "Scan not found"}
+        raise HTTPException(status_code=404, detail="Scan not found")
 
     return scan

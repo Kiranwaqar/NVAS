@@ -42,7 +42,8 @@ from app.services.errors import validation_exception_handler
 cors_origins = [
     origin.strip()
     for origin in os.getenv(
-        "CORS_ORIGINS", "http://localhost:3000,http://localhost:5173"
+        # Default: the frontend dev server (frontend/vite.config.ts runs it on 8080).
+        "CORS_ORIGINS", "http://localhost:8080"
     ).split(",")
     if origin.strip()
 ]

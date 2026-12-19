@@ -241,14 +241,6 @@ export const assetsAPI = {
     apiCall("/network-summary"),
 };
 
-// Vulnerabilities API
-export const vulnerabilitiesAPI = {
-  getAll: async () => {
-    const response = await apiCall("/vulnerabilities/");
-    return response.data ?? [];
-  },
-};
-
 // Dashboard analytics API
 export const dashboardAPI = {
   summary: () => apiCall("/dashboard/summary"),

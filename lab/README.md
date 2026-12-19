@@ -6,7 +6,7 @@ A self-contained network for end-to-end testing NVAS without scanning any real n
 |---|---|---|---|
 | `web-apache` | 172.30.0.10 | Apache httpd 2.4.49 | ~100 CVEs, CRITICAL risk, including CVE-2021-41773 and CVE-2021-42013 |
 | `web-nginx` | 172.30.0.11 | nginx 1.18.0 | ~6 CVEs (e.g. CVE-2021-23017), CRITICAL risk |
-| `cache-redis` | 172.30.0.12 | Redis 5.0.7 | Port 6379 open, Redis 5.0.7 detected |
+| `cache-redis` | 172.30.0.12 | Redis 5.0.7 | Port 6379 open; ~34 CVEs (NVD lists them under two vendor names, both looked up), CRITICAL risk |
 | `quiet-host` | 172.30.0.13 | Nothing listening | Discovered, no open ports, LOW risk |
 | `backend` | 172.30.0.5 | The NVAS API | Also shows up in network scans, since it's on the network too |
 | (gateway) | 172.30.0.1 | Docker's virtual router | Also shows up in network scans; this is normal |

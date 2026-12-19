@@ -88,7 +88,7 @@ Configure the following values in `backend/.env`:
 Example local configuration (the frontend dev server runs on port **8080**, not Vite's usual 5173 — see [frontend/vite.config.ts](frontend/vite.config.ts)):
 
 ```env
-DATABASE_URL=sqlite:///./test.db
+DATABASE_URL=sqlite:///./scanvas.db
 SECRET_KEY=generate-a-long-random-value-here
 CORS_ORIGINS=http://localhost:8080
 ALLOWED_SCAN_NETWORKS=192.168.1.0/24
@@ -207,7 +207,7 @@ python -m pytest -q
 
 For end-to-end testing without scanning a real network, [lab/](lab/README.md) has a Docker practice network of deliberately outdated servers, and a checklist covering every feature.
 
-The unit test suite (127 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
+The unit test suite (133 tests) runs in under a minute with no network, database server or Nmap needed: it uses in-memory SQLite, a fake Nmap, and canned NVD/EPSS responses. It covers:
 
 - **Scanner:** asset/port discovery, scan modes, re-scans replacing old ports and vulnerabilities, failed scans
 - **Risk scoring:** the rule-based formula, its thresholds and limits
@@ -246,7 +246,7 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 - Security hardening: administrator-only scans/scheduling/deletion/reports, authenticated data access, CORS configuration, scan-network allowlisting, scan-size limits, and focused security tests.
 - Verified the frontend builds cleanly for both local development and Vercel deployment (`nitro: { preset: "vercel" }`), with zero TypeScript errors.
 - Security-assessment and vulnerability PDF reports with an executive summary, automatically written key findings, severity and risk charts, ranked tables, timestamps and page numbers.
-- 127 automated backend tests, run by GitHub Actions on every push together with the frontend type-check and build.
+- 133 automated backend tests, run by GitHub Actions on every push together with the frontend type-check and build.
 - End-to-end testing (2026-12-06): every step of the [checklist](lab/E2E_CHECKLIST.md) passes in the [practice lab](lab/README.md), checked through the API and in a real browser. The runs found 12 issues; 9 are fixed, including only the 5 oldest CVEs being fetched, nginx and Redis CVEs missed because of vendor renames, Redis's port not being scanned, AI risk pages taking ~27 s to load, Logout not actually logging out, wrong scan times, quick rescans erasing a known OS, and the Reports page's messages never appearing.
 
 ### Known limitations
@@ -256,7 +256,3 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs these
 - **Scaling:** the scan rate limit is kept in memory (it resets on restart and isn't shared between processes), and scans run inside the web process. Heavy use would need a task queue and a shared rate limiter.
 - **Code style:** `npx eslint .` in `frontend/` reports 20 errors, all uses of the TypeScript `any` type, so lint isn't part of CI yet.
 - **Backups:** use your database provider's automatic backups; no backup tooling is included.
-
-## License
-
-No license has been selected yet. Add an explicit license before distributing the project.
