@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card } from "@/components/nvas/ui";
 import { dashboardAPI } from "@/lib/api";
-import { ChartHeader, tooltipStyle } from "./app.dashboard";
+import { ChartHeader } from "./app.dashboard";
+import { tooltipProps } from "@/lib/chart-tooltip";
 
 export const Route = createFileRoute("/app/analytics")({
   head: () => ({ meta: [{ title: "Analytics · Scanvas" }] }),
@@ -56,7 +57,7 @@ function AnalyticsPage() {
                 <Pie data={vendors} dataKey="value" nameKey="name" outerRadius={95} innerRadius={50}>
                   {vendors.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -70,7 +71,7 @@ function AnalyticsPage() {
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
                 <XAxis dataKey="name" stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
                 <Bar dataKey="value" radius={[8, 8, 0, 0]} fill="var(--color-accent)" />
               </BarChart>
             </ResponsiveContainer>
@@ -85,7 +86,7 @@ function AnalyticsPage() {
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
                 <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
                 <Line dataKey="count" stroke="var(--color-warning)" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
@@ -100,7 +101,7 @@ function AnalyticsPage() {
                 <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
                 <XAxis type="number" domain={[0, 10]} stroke="var(--color-muted-foreground)" fontSize={11} />
                 <YAxis dataKey="cve" type="category" stroke="var(--color-muted-foreground)" fontSize={11} width={120} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
                 <Bar dataKey="cvss" radius={[0, 8, 8, 0]} fill="var(--color-danger)" />
               </BarChart>
             </ResponsiveContainer>

@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Play, Square, Target, Activity, Timer, Server, Clock, Trash2, CalendarClock } from "lucide-react";
+import { Play, Target, Activity, Timer, Server, Clock, Trash2, CalendarClock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard } from "@/components/nvas/ui";
 import { CyberBackground } from "@/components/nvas/cyber-background";
 import { scanAPI, scheduledScansAPI, SCAN_TYPES } from "@/lib/api";
 import { formatApiDate } from "@/lib/utils";
+import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
 
 interface ScheduledScanItem {
   id: number;
@@ -62,6 +63,9 @@ function ScanPage() {
   const currentScan = scanId ? history.find((scan) => scan.id === scanId) : undefined;
   const historySource = currentScan ?? history[0];
   const headerStateLabel = running ? "Running" : historySource?.status ?? "Idle";
+
+  const isAdmin = useIsAdmin();
+  const locked = isAdmin === false;
 
   const handleStartScan = async () => {
     setScanError(null);
@@ -213,20 +217,16 @@ function ScanPage() {
           <div className="flex items-end gap-2">
             <button
               onClick={handleStartScan}
-              disabled={running || loading || !target.trim()}
-              className="inline-flex h-12 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-primary-foreground glow-primary disabled:opacity-60"
+              disabled={running || loading || !target.trim() || locked}
+              title={locked ? ADMIN_ONLY_NOTE : undefined}
+              className="inline-flex h-12 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-primary-foreground glow-primary disabled:cursor-not-allowed disabled:opacity-60"
               style={{ background: "var(--gradient-cyber)" }}
             >
-              <Play className="h-4 w-4" /> {loading ? "Starting scan…" : "Start scan"}
-            </button>
-            <button
-              onClick={() => setRunning(false)}
-              className="inline-flex h-12 items-center gap-2 rounded-xl border border-border bg-foreground/5 px-4 text-sm font-semibold"
-            >
-              <Square className="h-4 w-4" /> Stop
+              <Play className="h-4 w-4" /> {locked ? "Admins only" : loading ? "Starting scan…" : "Start scan"}
             </button>
           </div>
         </div>
+        {locked && <div className="mt-3 text-xs text-warning">{ADMIN_ONLY_NOTE} You can still view scan history and results.</div>}
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[auto_1fr]">
@@ -337,11 +337,16 @@ function ScanPage() {
             />
             <button
               onClick={handleCreateSchedule}
-              disabled={creatingSchedule || !target.trim()}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:opacity-60"
+              disabled={creatingSchedule || !target.trim() || locked}
+              title={locked ? ADMIN_ONLY_NOTE : undefined}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Clock className="h-3.5 w-3.5" />
-              {creatingSchedule ? "Scheduling…" : `Schedule "${target || "target"}" every ${intervalMinutes || "?"}m`}
+              {locked
+                ? "Scheduling is for admins only"
+                : creatingSchedule
+                  ? "Scheduling…"
+                  : `Schedule "${target || "target"}" every ${intervalMinutes || "?"}m`}
             </button>
           </div>
 
@@ -357,13 +362,16 @@ function ScanPage() {
                 <div key={s.id} className="rounded-xl border border-border bg-foreground/5 p-3">
                   <div className="flex items-center justify-between text-sm font-medium">
                     <span className="truncate font-mono">{s.target}</span>
-                    <button
-                      onClick={() => handleDeleteSchedule(s.id)}
-                      className="grid h-6 w-6 shrink-0 place-items-center rounded-lg text-danger hover:bg-danger/10"
-                      title="Delete"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {!locked && (
+                      <button
+                        onClick={() => handleDeleteSchedule(s.id)}
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-lg text-danger hover:bg-danger/10"
+                        title="Delete schedule"
+                        aria-label={`Delete schedule for ${s.target}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {s.scan_type} · every {s.interval_minutes}m

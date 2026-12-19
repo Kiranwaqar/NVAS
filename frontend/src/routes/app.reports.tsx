@@ -4,7 +4,8 @@ import { FileText, FileJson, FileSpreadsheet, Download, ShieldAlert } from "luci
 import { toast } from "sonner";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, Badge } from "@/components/nvas/ui";
-import { downloadFilename, reportsAPI } from "@/lib/api";
+import { reportsAPI, saveResponseAsFile } from "@/lib/api";
+import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
 
 export const Route = createFileRoute("/app/reports")({
   head: () => ({ meta: [{ title: "Reports · Scanvas" }] }),
@@ -56,20 +57,14 @@ const REPORTS = [
 
 function ReportsPage() {
   const [downloading, setDownloading] = useState<string | null>(null);
+  const isAdmin = useIsAdmin();
+  const locked = isAdmin === false;
 
   const downloadReport = async (report: (typeof REPORTS)[number]) => {
     setDownloading(report.id);
     try {
       const response = await report.fetch();
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = downloadFilename(response, report.fallbackName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      await saveResponseAsFile(response, report.fallbackName);
       toast.success(`${report.title} (${report.label}) downloaded`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to download report");
@@ -84,6 +79,12 @@ function ReportsPage() {
         title="Reporting Center"
         subtitle="Download assessment reports and raw data from your latest scans. Exports require an administrator account."
       />
+
+      {locked && (
+        <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+          {ADMIN_ONLY_NOTE}
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {REPORTS.map((report) => (
@@ -100,12 +101,13 @@ function ReportsPage() {
               <button
                 type="button"
                 onClick={() => downloadReport(report)}
-                disabled={downloading !== null}
-                className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-foreground glow-primary disabled:opacity-60"
+                disabled={downloading !== null || locked}
+                title={locked ? ADMIN_ONLY_NOTE : undefined}
+                className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-foreground glow-primary disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ background: "var(--gradient-cyber)" }}
               >
                 <Download className="h-4 w-4" />{" "}
-                {downloading === report.id ? "Generating…" : "Download"}
+                {locked ? "Admins only" : downloading === report.id ? "Generating…" : "Download"}
               </button>
             </div>
           </Card>

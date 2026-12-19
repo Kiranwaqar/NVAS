@@ -16,7 +16,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
-import { aiRiskAPI, assetsAPI } from "@/lib/api";
+import { aiRiskAPI, assetsAPI, reportsAPI, saveResponseAsFile } from "@/lib/api";
+import { ADMIN_ONLY_NOTE, useIsAdmin } from "@/lib/use-is-admin";
+import { toast } from "sonner";
 
 type VulnsSearch = { q?: string };
 
@@ -62,6 +64,22 @@ function VulnsPage() {
   }, [initialQuery]);
   const [sev, setSev] = useState<string>("All");
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const isAdmin = useIsAdmin();
+  const locked = isAdmin === false;
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const response = await reportsAPI.exportVulnerabilitiesCSV();
+      await saveResponseAsFile(response, "scanvas-vulnerabilities.csv");
+      toast.success("Vulnerabilities downloaded (CSV)");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not export the vulnerabilities");
+    } finally {
+      setExporting(false);
+    }
+  };
   const [selected, setSelected] = useState<VulnerabilitySummary | null>(null);
   const [vulns, setVulns] = useState<VulnerabilitySummary[]>([]);
   const [assetsById, setAssetsById] = useState<Record<number, AssetLookup>>({});
@@ -131,8 +149,13 @@ function VulnsPage() {
         title="Vulnerability Management"
         subtitle="Enriched with CVSS, EPSS and AI-driven composite risk scoring."
         action={
-          <button className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10">
-            <Download className="h-4 w-4" /> Export
+          <button
+            onClick={exportCsv}
+            disabled={locked || exporting || vulns.length === 0}
+            title={locked ? ADMIN_ONLY_NOTE : "Download every vulnerability as CSV"}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 text-sm font-medium hover:bg-foreground/10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" /> {locked ? "Export (admins only)" : exporting ? "Exporting…" : "Export CSV"}
           </button>
         }
       />

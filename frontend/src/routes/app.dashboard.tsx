@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/nvas/app-shell";
 import { Card, StatCard, Badge, riskTone } from "@/components/nvas/ui";
 import { Counter } from "@/components/nvas/counter";
 import { assetsAPI, dashboardAPI, aiRiskAPI, scanAPI } from "@/lib/api";
+import { tooltipProps } from "@/lib/chart-tooltip";
 
 export const Route = createFileRoute("/app/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard · Scanvas" }] }),
@@ -125,7 +126,7 @@ function Dashboard() {
                 <Pie data={riskDistData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
                   {riskDistData.map((d, i) => <Cell key={i} fill={d.color} />)}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -147,7 +148,7 @@ function Dashboard() {
                 <Pie data={osDistData} dataKey="value" nameKey="name" outerRadius={90} label={{ fontSize: 10, fill: "var(--color-muted-foreground)" }}>
                   {osDistData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip {...tooltipProps} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -212,11 +213,3 @@ export function ChartHeader({ title, subtitle }: { title: string; subtitle?: str
     </div>
   );
 }
-
-export const tooltipStyle = {
-  background: "var(--color-popover)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "var(--color-foreground)",
-};

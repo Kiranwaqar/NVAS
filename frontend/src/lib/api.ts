@@ -234,6 +234,10 @@ export const assetsAPI = {
   getPorts: (assetId: string) =>
     apiCall(`/assets/${assetId}/ports`),
 
+  // Admin only. Also deletes the asset's ports and vulnerabilities.
+  remove: (id: number | string) =>
+    apiCall(`/assets/${id}`, { method: "DELETE" }),
+
   summary: () =>
     apiCall("/assets-summary"),
 
@@ -332,7 +336,24 @@ export const reportsAPI = {
 
   exportVulnerabilitiesPDF: () =>
     rawFetch("/reports/vulnerabilities/pdf"),
+
+  exportVulnerabilitiesCSV: () =>
+    rawFetch("/reports/vulnerabilities/csv"),
 };
+
+// Save a downloaded report as a file in the browser, using the server's
+// suggested filename when it gives one.
+export async function saveResponseAsFile(response: Response, fallbackName: string) {
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = downloadFilename(response, fallbackName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 // Filename the server suggested in Content-Disposition, if any.
 export const downloadFilename = (response: Response, fallback: string) => {
