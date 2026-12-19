@@ -100,9 +100,9 @@ function Dashboard() {
           { icon: Activity, label: "Running Scans", value: <Counter to={scanCounts.running} />, accent: "warning" as const },
           { icon: CheckCircle2, label: "Completed Scans", value: <Counter to={scanCounts.completed} />, accent: "success" as const },
           { icon: Siren, label: "Known Exploited", value: <Counter to={knownExploited} />, sub: "In CISA KEV", accent: "danger" as const },
-          { icon: ServerCog, label: "Assets Critical/High", value: <Counter to={assetsCriticalOrHigh} />, sub: "By most severe finding", accent: "warning" as const },
+          { icon: ServerCog, label: "High-Risk Assets", value: <Counter to={assetsCriticalOrHigh} />, sub: "Critical or high finding", accent: "warning" as const },
         ].map((s, i) => (
-          <motion.div key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+          <motion.div key={i} className="h-full" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
             <StatCard {...s} />
           </motion.div>
         ))}

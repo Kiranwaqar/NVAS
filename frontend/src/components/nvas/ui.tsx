@@ -57,14 +57,14 @@ export function StatCard({
     danger: "bg-danger/15",
   };
   return (
-    <Card className="relative overflow-hidden">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-xs uppercase tracking-widest text-muted-foreground">{label}</div>
+    <Card className="relative h-full overflow-hidden">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-xs uppercase tracking-widest text-muted-foreground" title={label}>{label}</div>
           <div className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{value}</div>
           {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
         </div>
-        <div className={cn("grid h-10 w-10 place-items-center rounded-xl", bgMap[accent])}>
+        <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", bgMap[accent])}>
           <Icon className={cn("h-5 w-5", colorMap[accent])} />
         </div>
       </div>
